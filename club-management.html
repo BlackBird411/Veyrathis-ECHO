@@ -320,6 +320,20 @@ body.cmdopen main{padding-bottom:330px}
 .ocards{display:flex;flex-direction:column;align-items:center;gap:8px}
 .ocom .oseat{max-width:172px}
 .pdfhead{display:none}
+/* board constellation (the second view of the Board page) */
+.skybar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px;align-items:center}
+.skybar input{flex:1 1 220px;min-width:0;font:inherit;font-size:15px;padding:9px 14px;background:#fff;border:1.5px solid var(--line2);border-radius:999px;color:var(--ink)}
+.skybar input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.skyerr{color:var(--red-d);font-size:14px;font-weight:700;min-height:20px;margin:0 0 6px}
+.skystage{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;box-shadow:var(--shadow)}
+.skystage canvas{display:block;width:100%;height:clamp(440px,68vh,680px);touch-action:none;cursor:grab}
+.skyinfo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px;padding:12px 16px;min-height:76px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.skyinfo div{flex:1 1 240px;min-width:0}
+.skyinfo b{display:block;font-size:19px;letter-spacing:-.01em}
+.skyinfo p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.skyleg{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0 0;color:var(--mut);font-size:13px}
+.skyleg span{display:inline-flex;align-items:center;gap:8px}
+.skyleg i{width:12px;height:12px;border-radius:50%;display:inline-block;box-sizing:border-box}
 /* several heads / vice heads under one curator: each position is its own seat */
 .oseatbox{display:flex;flex-direction:column;align-items:center;width:100%;gap:8px}
 .obranch{display:flex;flex-direction:column;align-items:center;width:100%}
@@ -1125,6 +1139,182 @@ function vacant(label, o) {   // with a seat (o) it is a button: click to assign
   return v;
 }
 
+/* ---------- board constellation: the second view of the Board page ---------- */
+var boardView = "tree";   // "tree" = the hierarchy chart, "sky" = the constellation
+var skyView = { x: 0, y: 0, kr: 1, sel: "" };   // camera and picked star, kept so a redraw does not reset the view
+var skyTok = 0;           // each redraw takes a new number, which stops the old animation loop
+
+function skyBuild() {   // stars from the live data: the board in the middle, one cluster per committee around it
+  var nodes = [{ id: 0, type: "root", name: "Board", role: "Core board", x: 0, y: 0, r: 20, parent: -1, com: -1, key: "root" }],
+      act = members.filter(isActive), N = committees.length, wmax = 0, R1, wr = 0, plans, tops;
+  function put(n) { n.id = nodes.length; nodes.push(n); return n; }
+  tops = act.filter(function (m) { return boardTier(m) === 0 || boardTier(m) === 1; })
+            .sort(function (a, b) { return boardTier(a) - boardTier(b) || byName(a, b); });
+  tops.forEach(function (m, i) {   // President and Vice President sit right next to the board
+    var a = i * 2 * Math.PI / tops.length - Math.PI / 2;
+    put({ type: "head", name: m.name, role: roleLabel(m), x: Math.cos(a) * 64, y: Math.sin(a) * 64, r: 8, parent: 0, com: -1, mid: m.id, key: "m:" + m.id });
+  });
+  plans = committees.map(function (c) {
+    var list = act.filter(function (m) { return m.committee_id === c.id && boardTier(m) !== 0 && boardTier(m) !== 1; })
+                  .sort(function (a, b) { return memRank(a) - memRank(b) || byName(a, b); }),
+        lead = list.filter(function (m) { return boardTier(m) === 2 || boardTier(m) === 3; }),   // curators and heads
+        rest = list.filter(function (m) { return lead.indexOf(m) < 0; }),
+        rings = [], left = rest.length, k = 0, rr, cap, reach;
+    while (left > 0) {   // members fill rings fanning outward from the committee
+      rr = 96 + k * 34; cap = Math.max(4, Math.floor(2.4 * rr / 24));
+      rings.push(Math.min(cap, left)); left -= cap; k++;
+    }
+    reach = rings.length ? 96 + (rings.length - 1) * 34 : (lead.length ? 54 : 20);
+    wmax = Math.max(wmax, 1.86 * reach);
+    return { c: c, lead: lead, rest: rest, rings: rings };
+  });
+  R1 = Math.max(220, N * wmax * 0.8 / (2 * Math.PI));   // the more committees (or the bigger they are), the wider the circle
+  plans.forEach(function (p, i) {
+    var a = i * 2 * Math.PI / N - Math.PI / 2, hx = Math.cos(a) * R1, hy = Math.sin(a) * R1, used = 0, parent,
+        hub = put({ type: "hub", name: p.c.name, role: "Committee · " + num(p.lead.length + p.rest.length) + " active", x: hx, y: hy, r: 11, parent: 0, com: i, key: "c:" + p.c.id }),
+        leads = p.lead.map(function (m, j) {
+          var b = a + (j - (p.lead.length - 1) / 2) * 0.5;
+          return put({ type: "head", name: m.name, role: roleLabel(m) + " · " + p.c.name, x: hx + Math.cos(b) * 54, y: hy + Math.sin(b) * 54, r: 8, parent: hub.id, com: i, mid: m.id, key: "m:" + m.id });
+        });
+    parent = leads.length ? leads[0].id : hub.id;   // vice heads and members hang under the first curator or head
+    p.rings.forEach(function (cnt, k) {
+      var rr = 96 + k * 34, step = Math.min(24 / rr, 2.4 / Math.max(cnt - 1, 1)), j, m, b;
+      for (j = 0; j < cnt; j++) {
+        m = p.rest[used++]; b = a + (j - (cnt - 1) / 2) * step;
+        put({ type: "mem", name: m.name, role: roleLabel(m) + " · " + p.c.name, x: hx + Math.cos(b) * rr, y: hy + Math.sin(b) * rr, r: 5, parent: parent, com: i, mid: m.id, key: "m:" + m.id });
+      }
+    });
+  });
+  nodes.forEach(function (n) { wr = Math.max(wr, Math.hypot(n.x, n.y) + n.r + 40); });
+  return { nodes: nodes, wr: Math.max(wr, 120) };
+}
+
+function renderSky(host, subEl) {
+  var tok = ++skyTok, S = skyBuild(), nodes = S.nodes, wr = S.wr,
+      people = nodes.filter(function (n) { return n.mid; }).length, skipped = members.filter(isActive).length - people;
+  subEl.textContent = num(people) + " stars · " + num(committees.length) + " committee" + (committees.length === 1 ? "" : "s") +
+    (skipped > 0 ? " · " + num(skipped) + " with no committee not shown" : "") + " · drag to pan, scroll to zoom, click a star to trace who they report to";
+  if (nodes.length < 2) { host.appendChild(el("p", { class: "empty", text: "Nothing to draw yet. Add a committee and some members first." })); return; }
+
+  var cs = getComputedStyle(document.documentElement), T = { star: "#8a8a8a", font: getComputedStyle(document.body).fontFamily || "Arial, sans-serif" };
+  ["red", "ink", "line2"].forEach(function (k) { T[k] = cs.getPropertyValue("--" + k).trim(); });
+  var RM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var cv = el("canvas", { role: "img", "aria-label": "Constellation of the board: committees as clusters and members as stars. Use the search box to find a person." }), ctx = cv.getContext("2d");
+  var W = 0, H = 0, dpr = 1, base = 1, cam = { x: skyView.x, y: skyView.y, k: 1 }, tgt = { x: skyView.x, y: skyView.y, k: 1 };
+  var hov = null, cur = nodes.filter(function (n) { return n.key === skyView.sel; })[0] || null, shown = -2, shownNode = null, down = null, moved = false, ro = null;
+  var seed = 7, stars = [], s;
+  function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }   // fixed seed, so the background does not jump on every redraw
+  for (s = 0; s < 90; s++) stars.push({ x: rand(), y: rand(), z: rand() * .6 + .2, p: rand() * 6.28 });
+
+  var qi = el("input", { type: "search", placeholder: "Find a member or committee", "aria-label": "Find a member or committee", autocomplete: "off", maxlength: "80" }),
+      err = el("p", { class: "skyerr", role: "status" }),
+      iname = el("b", { text: "Pick a star" }), irole = el("p", { text: "Hover or tap a star to trace who they report to." }),
+      iopen = el("button", { class: "btn sec sm", type: "button", text: "Open profile", hidden: "hidden", on: { click: function () { if (shownNode && shownNode.mid) openMember(shownNode.mid); } } });
+  function btn(t, f) { return el("button", { class: "btn sec sm", type: "button", text: t, on: { click: f } }); }
+  function leg(style, t) { return el("span", null, el("i", { style: style }), t); }
+  host.appendChild(el("div", { class: "skybar" }, qi,
+    btn("Zoom in", function () { fly(tgt.x, tgt.y, tgt.k * 1.5); }),
+    btn("Zoom out", function () { fly(tgt.x, tgt.y, tgt.k / 1.5); }),
+    btn("Reset view", function () { cur = null; hov = null; skyView.sel = ""; qi.value = ""; err.textContent = ""; fly(0, 0, base); })));
+  host.appendChild(err);
+  host.appendChild(el("div", { class: "skystage" }, cv));
+  host.appendChild(el("div", { class: "skyinfo", "aria-live": "polite" }, el("div", null, iname, irole), iopen));
+  host.appendChild(el("div", { class: "skyleg" },
+    leg("background:var(--red)", "Board"), leg("border:2px solid var(--red)", "Committee"),
+    leg("background:var(--ink)", "Board seat, curator or head"), leg("background:#8a8a8a", "Member")));
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight;
+    if (!W || !H) return;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    base = Math.min(W, H) / (2 * wr); cam.k = tgt.k = base * skyView.kr;
+  }
+  function keep() { skyView.x = tgt.x; skyView.y = tgt.y; skyView.kr = tgt.k / base; }
+  function fly(x, y, k) { tgt.x = x; tgt.y = y; tgt.k = Math.max(base * .7, Math.min(base * 7, k)); keep(); }
+  function sx(x) { return (x - cam.x) * cam.k + W / 2; }
+  function sy(y) { return (y - cam.y) * cam.k + H / 2; }
+  function lineage(n) { var o = {}; while (n) { o[n.id] = 1; n = n.parent < 0 ? null : nodes[n.parent]; } return o; }
+  function hit(px, py) {
+    for (var i = nodes.length - 1; i >= 0; i--) { var n = nodes[i]; if (Math.hypot(sx(n.x) - px, sy(n.y) - py) <= Math.max(n.r * cam.k, 10) + 6) return n; }
+    return null;
+  }
+  function setInfo(n) {
+    shownNode = n;
+    if (!n) { iname.textContent = "Pick a star"; irole.textContent = "Hover or tap a star to trace who they report to."; iopen.hidden = true; return; }
+    var chain = [], p = n;
+    while (p.parent >= 0) { p = nodes[p.parent]; chain.push(p.name); }
+    iname.textContent = n.name; irole.textContent = n.role + (chain.length ? ". Reports to " + chain.join(" → ") + "." : ".");
+    iopen.hidden = !n.mid;
+  }
+  function paint(t) {
+    ctx.clearRect(0, 0, W, H);
+    stars.forEach(function (st) {
+      var x = ((st.x * W - cam.x * cam.k * st.z * .15) % W + W) % W, y = ((st.y * H - cam.y * cam.k * st.z * .15) % H + H) % H;
+      ctx.globalAlpha = RM ? .35 : .25 + .25 * Math.sin(t / 900 + st.p); ctx.fillStyle = T.line2; ctx.fillRect(x, y, st.z * 2, st.z * 2);
+    });
+    var act = hov || cur, L = act ? lineage(act) : null, ca = act ? act.com : -2, z = cam.k / base;
+    nodes.forEach(function (n) {
+      if (n.parent < 0) return;
+      var p = nodes[n.parent], on = L && L[n.id];
+      ctx.beginPath(); ctx.moveTo(sx(p.x), sy(p.y)); ctx.lineTo(sx(n.x), sy(n.y));
+      ctx.lineWidth = on ? 3 : 1; ctx.strokeStyle = on ? T.red : T.line2; ctx.globalAlpha = on ? 1 : (act ? .3 : .8); ctx.stroke();
+    });
+    nodes.forEach(function (n) {
+      var x = sx(n.x), y = sy(n.y), r = Math.max(n.r * cam.k, 2.5), on = L && L[n.id], same = act && n.com === ca && n.com >= 0,
+          al = act ? (on ? 1 : (same ? .8 : .3)) : 1;
+      ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283);
+      if (n.type === "root") { ctx.fillStyle = T.red; ctx.fill(); }
+      else if (n.type === "hub") { ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = T.red; ctx.stroke(); }
+      else { ctx.fillStyle = on ? T.red : (n.type === "head" ? T.ink : T.star); ctx.fill(); }
+      if (n.type === "root" || n.type === "hub" || on || n === act || (n.type === "head" && z > 1.5) || (n.type === "mem" && (z > 2.6 || (same && z > 1.5)))) {
+        ctx.globalAlpha = Math.max(al, .6); ctx.fillStyle = T.ink; ctx.textAlign = "center";
+        ctx.font = (n.type === "root" ? "700 14px " : n.type === "hub" ? "700 13px " : "12px ") + T.font;
+        ctx.fillText(n.name, x, y + r + 15);
+      }
+    });
+    ctx.globalAlpha = 1;
+    var id = act ? act.id : -1;
+    if (id !== shown) { shown = id; setInfo(act); }
+  }
+  function draw(t) {
+    if (tok !== skyTok || !cv.isConnected) { if (ro) ro.disconnect(); return; }   // another redraw or another page took over
+    if (RM) { cam.x = tgt.x; cam.y = tgt.y; cam.k = tgt.k; }
+    else { cam.x += (tgt.x - cam.x) * .12; cam.y += (tgt.y - cam.y) * .12; cam.k += (tgt.k - cam.k) * .12; }
+    if (W && H) paint(t);
+    requestAnimationFrame(draw);
+  }
+  function xy(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  cv.addEventListener("pointerdown", function (e) { var p = xy(e); down = { x: p[0], y: p[1] }; moved = false; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; });
+  cv.addEventListener("pointermove", function (e) {
+    var p = xy(e);
+    if (down) {
+      var dx = p[0] - down.x, dy = p[1] - down.y;
+      if (moved || Math.hypot(dx, dy) > 5) { moved = true; tgt.x -= dx / cam.k; tgt.y -= dy / cam.k; cam.x = tgt.x; cam.y = tgt.y; keep(); down = { x: p[0], y: p[1] }; }
+    } else { hov = hit(p[0], p[1]); cv.style.cursor = hov ? "pointer" : "grab"; }
+  });
+  cv.addEventListener("pointerup", function (e) {
+    var p = xy(e); cv.style.cursor = "grab";
+    if (!moved) {
+      var n = hit(p[0], p[1]); cur = n; hov = n; skyView.sel = n ? n.key : "";
+      if (n && n.type === "hub") fly(n.x, n.y, base * 2.7);
+      else if (n && n.type !== "root") fly(n.x, n.y, Math.max(tgt.k, base * 2.2));
+    }
+    down = null;
+  });
+  cv.addEventListener("pointerleave", function () { if (!down) hov = null; });
+  cv.addEventListener("wheel", function (e) { e.preventDefault(); fly(tgt.x, tgt.y, tgt.k * Math.exp(-e.deltaY * .0015)); }, { passive: false });
+  qi.addEventListener("input", function () {
+    var v = qi.value.trim().toLowerCase(), hits; err.textContent = ""; if (!v) return;
+    hits = nodes.filter(function (n) { return n.type !== "root" && n.name.toLowerCase().indexOf(v) > -1; });
+    var n = hits.filter(function (x) { return x.name.toLowerCase().indexOf(v) === 0; })[0] || hits[0];
+    if (!n) { err.textContent = "No one matches that name yet."; return; }
+    cur = n; hov = null; skyView.sel = n.key; fly(n.x, n.y, base * 3);
+  });
+  if (window.ResizeObserver) { ro = new ResizeObserver(resize); ro.observe(cv); }
+  resize();
+  requestAnimationFrame(draw);
+}
+
 var bwide = true;   // board chart uses the full page width (sidebar becomes a strip); the button in the board header turns it off
 var hideVac = true; // vacant seats stay off the chart (and the PDF); they are listed as chips above it, click one to fill it
 function seatTopic(name) {   // "Head of Social Media" and "Vice Head of Social Media" share the topic "socialmedia"
@@ -1160,11 +1350,14 @@ function renderBoard(host) {
 
   var subEl = el("p", { class: "sub" }), pdfEl = el("div", { class: "pdfhead" }), strip = el("div", { class: "ovstrip", hidden: "hidden" });
   var togBtn = el("button", { class: "btn sec sm", type: "button", on: { click: function () { hideVac = !hideVac; render(); } } });
+  var sky = boardView === "sky";
   var tools = el("div", { class: "tools" });
-  tools.appendChild(togBtn);
+  tools.appendChild(el("button", { class: "fchip" + (sky ? "" : " on"), type: "button", text: "Hierarchy", on: { click: function () { boardView = "tree"; render(); } } }));
+  tools.appendChild(el("button", { class: "fchip" + (sky ? " on" : ""), type: "button", text: "Constellation", on: { click: function () { boardView = "sky"; render(); } } }));
+  if (!sky) tools.appendChild(togBtn);
   tools.appendChild(el("button", { class: "btn sec sm", type: "button", text: bwide ? "Show sidebar" : "Full width", on: { click: function () { bwide = !bwide; render(); } } }));
-  tools.appendChild(el("button", { class: "btn sec sm", type: "button", text: "Export PDF", on: { click: exportBoardPdf } }));
-  if (can("positions") && miss.length) tools.appendChild(el("button", { class: "btn sm", type: "button",
+  if (!sky) tools.appendChild(el("button", { class: "btn sec sm", type: "button", text: "Export PDF", on: { click: exportBoardPdf } }));
+  if (!sky && can("positions") && miss.length) tools.appendChild(el("button", { class: "btn sm", type: "button",
     text: "Add Curator / Head / Vice Head positions (" + miss.length + ")", on: { click: function () {
       var b = this; b.disabled = true;
       seedSeats(miss).then(function (bad) { toast(bad ? "Added, but " + bad + " could not be created." : "Positions added. Pick who holds each seat.", !!bad); render(); });
@@ -1172,7 +1365,8 @@ function renderBoard(host) {
   var pt = posTools();
   if (pt) Array.prototype.slice.call(pt.childNodes).forEach(function (n) { tools.appendChild(n); });
   host.appendChild(el("div", { class: "head" }, el("h1", { text: "Board" }), tools, subEl));
-  host.appendChild(pdfEl);
+   host.appendChild(pdfEl);
+  if (sky) return renderSky(host, subEl);
   host.appendChild(strip);
 
   /* one seat = one position and whoever holds it. A vacant seat is noted for the chips and only drawn when vacancies are shown. */
