@@ -491,6 +491,8 @@ body.bwide .chan.add{margin:0;border-style:dashed}
     <div class="reasonbox" id="memReason" hidden></div>
     <label for="memName">Name</label>
     <input id="memName" maxlength="80" required>
+    <label for="memUid" id="memUidLbl">University ID</label>
+    <input id="memUid" maxlength="30" inputmode="numeric" placeholder="e.g. 261234">
        <label for="memCom">Committee</label>
     <select id="memCom"></select>
     <label for="memPos">Position</label>
@@ -1537,6 +1539,7 @@ function renderEveryone(host) {
     } },
       el("td", { class: "n", text: String(i + 1) }),
       el("td", null, el("div", { class: "who" }, el("span", { class: "mini", style: "background:hsl(" + hue(m.name) + " 45% 40%)", text: initials(m.name) }), el("b", { text: m.name }))),
+      can("see_ids") ? el("td", { style: "color:var(--mut);font-variant-numeric:tabular-nums", text: m.university_id || "—" }) : null,
       el("td", { text: comName(m.committee_id) }),
       el("td", { text: roleLabel(m) }),
       el("td", { text: aw ? String(aw) : "—" }),
@@ -1546,14 +1549,14 @@ function renderEveryone(host) {
         m.hidden ? el("span", { class: "wn", text: "Hidden" }) : null));
   });
   host.appendChild(el("div", { class: "twrap" }, el("table", { class: "etbl" },
-    el("thead", null, el("tr", null, ["#", "Name", "Committee", "Position", "Awards", "Points", "Status"].map(function (h) { return el("th", { text: h }); }))),
-    el("tbody", null, rows))));
+el("thead", null, el("tr", null, ["#", "Name"].concat(can("see_ids") ? ["ID"] : [], ["Committee", "Position", "Awards", "Points", "Status"]).map(function (h) { return el("th", { text: h }); }))),
+                                                    el("tbody", null, rows))));
 }
 
 function renderSearch(host) {
   var t = q.toLowerCase();
   var res = members.filter(function (m) {
-    return (m.name + " " + roleLabel(m) + " " + comName(m.committee_id)).toLowerCase().indexOf(t) >= 0;
+    return (m.name + " " + roleLabel(m) + " " + comName(m.committee_id) + " " + (m.university_id || "")).toLowerCase().indexOf(t) >= 0;
   }).sort(function (a, b) { return (isActive(b) - isActive(a)) || byName(a, b); });
   host.appendChild(el("div", { class: "head" },
     el("h1", { text: "Search" }),
@@ -1593,6 +1596,7 @@ function openMember(id) {
   var m = memById(id); if (!m) return;
   editId = id;
   $("memName").value = m.name;
+  $("memUid").value = m.university_id || "";
   var s = $("memCom"); s.textContent = "";
   committees.forEach(function (c) { s.appendChild(el("option", { value: c.id, text: c.name })); });
   s.appendChild(el("option", { value: "", text: "Unassigned" }));
@@ -1609,8 +1613,10 @@ function openMember(id) {
   $("memDlg").showModal();
 }
 function applyViewMode() {   // members: read-only. Limited accounts: only the buttons the board gave them.
-  var m = memById(editId), ed = can("members_edit"), mv = can("members_move"), ro = !ed && !mv;
+  var m = memById(editId), ed = can("members_edit"), mv = can("members_move"), ei = can("edit_ids"), ro = !ed && !mv && !ei;
   ["memName", "memPos"].forEach(function (id) { $(id).disabled = !ed; });
+  $("memUidLbl").hidden = $("memUid").hidden = !can("see_ids");   // the server only sends IDs to accounts that may see them
+  $("memUid").disabled = !ei;
   $("memCom").disabled = !mv;
   $("memSave").hidden = ro;
   $("memDel").hidden = !can("members_delete");
@@ -2883,13 +2889,17 @@ $("memCom").addEventListener("change", function () {
 $("memCancel").addEventListener("click", function () { $("memDlg").close(); });
 $("memForm").addEventListener("submit", function (ev) {
   ev.preventDefault();
-  if (!canAny("members_edit", "members_move")) return;
+    if (!canAny("members_edit", "members_move", "edit_ids")) return;
   var m = memById(editId), name = $("memName").value.trim(); if (!m || !name) return;
-  var pv = $("memPos").value, body = { id: editId, name: name, committee_id: $("memCom").value || null };
+  var pv = $("memPos").value, uid = $("memUid").value.trim(), body = { id: editId, name: name, committee_id: $("memCom").value || null };
   if (pv !== "__keep" && can("members_edit")) body.position_id = pv || null;   // move-only: the server drops a position the new committee doesn't have
+  if (can("edit_ids") && uid !== (m.university_id || "")) body.university_id = uid;   // only when it changed; empty clears it
   op("member_edit", body).then(function (u) {
     Object.assign(m, u); $("memDlg").close(); render();
-  }).catch(fail);
+  }).catch(function (e) {   // e.g. "The ID 261234 already belongs to ...": show it inside the window, a toast would sit behind it
+    if (/password/i.test(e.message)) return fail(e);
+    $("memErr").textContent = e.message;
+  });
 });
 $("memTerm").addEventListener("click", function () {
   var m = memById(editId); if (!m) return;
@@ -2944,7 +2954,8 @@ $("memHide").addEventListener("click", function () {
 /* ---------- accounts window (editor only) ---------- */
 var PERM_GROUPS = [   // must match club_perm_list() in Supabase
   ["Members", [["members_add", "Add"], ["members_edit", "Rename / change position"], ["members_move", "Move between committees"], ["members_delete", "Delete"],
-               ["terminate", "Terminate / reinstate"], ["hide", "Hide / unhide"], ["see_hidden", "See hidden members"]]],
+               ["terminate", "Terminate / reinstate"], ["hide", "Hide / unhide"], ["see_hidden", "See hidden members"],
+               ["see_ids", "See university IDs"], ["edit_ids", "Set university IDs"]]],
   ["Committees", [["committees_add", "Create"], ["committees_edit", "Rename"], ["committees_delete", "Delete"], ["positions", "Manage positions"]]],
   ["Awards", [["awards_manage", "Create / edit / delete awards"], ["award", "Give"], ["award_revoke", "Revoke"]]],
   ["Events", [["events", "Create / delete events, points"], ["attendance", "Mark attendance"]]],
