@@ -106,6 +106,7 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
 .tag{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;border-radius:3px;padding:0 6px;border:1px solid;align-self:center}
 .tag.board{color:#fff;background:var(--red);border-color:var(--red)}
 .tag.staff{color:var(--red-d);background:var(--redbg);border-color:var(--redln)}
+.tag.pos{color:var(--red-d);background:var(--redbg);border-color:var(--redln)}
 .txt{white-space:pre-wrap;overflow-wrap:anywhere}
 .txt a{color:var(--red-d)}
 .txt .ed{color:var(--mut);font-size:12px}
@@ -577,6 +578,10 @@ function appendNode(m, prev) {
   m._grp = !!prev && !newDay && authorKey(prev) === authorKey(m) && ts(m) - ts(prev) < 300000 && !m.reply_to;
   var n = msgEl(m); nodes[m.id] = n; log.appendChild(n);
 }
+  function posLabel(a) {   // "Head of Logistics" -> "Head", "Curator" -> "Curator", plain members -> ""
+  if (!a || a.kind !== "member" || !a.role || a.role === "Member") return "";
+  return String(a.role).replace(/\s+of\s+.+$/i, "").trim();
+}
 function msgEl(m) {
   var a = m.author || {}, mine = !!m.mine, ok = !m.deleted;
   var canRep = ok && cur && cur.can_write && !myMute(), canEd = ok && mine && !myMute(), canDel = ok && (mine || canMod());
@@ -585,10 +590,11 @@ function msgEl(m) {
     canEd ? el("button", { type: "button", text: "Edit", on: { click: function (e) { e.stopPropagation(); startEdit(m); } } }) : null,
     canDel ? el("button", { type: "button", class: "d", text: "Delete", on: { click: function (e) { e.stopPropagation(); delMsg(m); } } }) : null,
     el("button", { type: "button", text: "\u22EF", "aria-label": "More options", "aria-haspopup": "menu", on: { click: function (e) { e.stopPropagation(); var r = e.currentTarget.getBoundingClientRect(); showMenu(m, r.right, r.bottom + 4, false, e.currentTarget); } } }));
-  var sub = [a.role && a.role !== "Member" ? a.role : "", a.committee].filter(Boolean).join(" · ");
+   var pos = posLabel(a);
+  var sub = a.committee || "";
   var head = m._grp ? null : el("div", { class: "meta" }, el("b", { text: a.name || "Unknown" }),
-    a.kind === "board" ? (a.name === "Board" ? null : el("span", { class: "tag board", text: "Board" })) : a.kind === "account" ? el("span", { class: "tag staff", text: "Staff" }) : null,
-    a.kind === "member" && mutedOf(a.member_id) ? el("span", { class: "tag muted", text: "Muted" }) : null,
+    a.kind === "board" ? (a.name === "Board" ? null : el("span", { class: "tag board", text: "Board" })) : a.kind === "account" ? el("span", { class: "tag staff", text: "Staff" }) : pos ? el("span", { class: "tag pos", text: pos }) : null,
+    sub ? el("small", { text: sub }) : null, el("small", { title: full(m.created_at), text: hhmm(m.created_at) }));
     sub ? el("small", { text: sub }) : null, el("small", { title: full(m.created_at), text: hhmm(m.created_at) }));
   var q = m.reply_to ? el("div", { class: "quote", title: "Go to the message", on: { click: function () { jumpTo(m.reply_to.id); } } },
     el("b", { text: m.reply_to.name || "Unknown" }), el("span", { text: m.reply_to.deleted ? "Message deleted" : snip(m.reply_to.body) })) : null;
