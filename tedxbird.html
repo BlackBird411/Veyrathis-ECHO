@@ -153,12 +153,13 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
   .msg.act .acts{top:auto;bottom:6px;right:auto;left:66px}
 }
 /* channel editor (chat_manage) */
-#adm{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0;color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
-#adm::backdrop{background:rgba(0,0,0,.45)}
+#adm,#mdlg{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0;color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#adm::backdrop,#mdlg::backdrop{background:rgba(0,0,0,.45)}
+#mdlg{width:min(480px,calc(100vw - 24px))}
 .ahd{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)}
 .ahd h2{flex:1;min-width:0;margin:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ahd .x{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;padding:6px 10px;color:var(--mut)}
-#admBody{padding:16px 18px 20px}
+#admBody,#mBody{padding:16px 18px 20px}
 .atop{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
 .atop .hint{flex:1;margin:0}
 .hint{color:var(--mut);font-size:13px;margin:6px 0 0}
@@ -182,6 +183,21 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
 .afoot .gap{flex:1}
 .btn.warn{background:#fff;color:var(--red-d);border-color:var(--red-d)}
 .btn.warn:hover{background:var(--redbg)}
+.tag.muted{color:var(--amber);background:var(--amberbg);border-color:#e0a800}
+.mrow{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin-bottom:6px}
+.mrow .mi{flex:1;min-width:0}
+.mrow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow small{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+#ctx{position:fixed;left:0;top:0;z-index:80;display:none;min-width:200px;max-width:min(300px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:#fff;border:1px solid var(--line2);border-radius:6px;box-shadow:0 12px 36px rgba(0,0,0,.22);padding:6px}
+#ctx.on{display:block}
+#ctx .ctt{padding:6px 10px 4px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctx button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:4px;font-weight:600;font-size:14px;cursor:pointer;min-height:38px}
+#ctx button:hover,#ctx button:focus-visible{background:var(--soft);outline:none}
+#ctx button.d{color:var(--red-d)}
+#ctx button.d:hover,#ctx button.d:focus-visible{background:var(--redbg)}
+#ctx hr{border:0;border-top:1px solid var(--line);margin:5px 2px}
+.msg{-webkit-touch-callout:none}
+@media (hover:none){.msg .txt{-webkit-user-select:none;user-select:none}}
 @media (max-width:760px){
   .agrid{grid-template-columns:1fr}
   .rule{grid-template-columns:1fr auto;padding-bottom:8px;border-bottom:1px solid var(--line)}
@@ -249,7 +265,7 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
     <nav id="chans" aria-label="Channel list"></nav>
     <div class="meb">
       <div class="row"><div id="meav"></div><div class="mei"><b id="meName"></b><small id="meSub"></small></div></div>
-      <div class="row b"><button class="btn sec sm" id="admBtn" type="button" hidden>Manage channels</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
+      <div class="row b"><button class="btn sec sm" id="mutedBtn" type="button" hidden>Muted members</button><button class="btn sec sm" id="admBtn" type="button" hidden>Manage channels</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
     </div>
   </aside>
   <div id="scrim"></div>
@@ -275,6 +291,11 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
   </section>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="ctx" role="menu" aria-label="Options"></div>
+<dialog id="mdlg" aria-labelledby="mTitle">
+  <div class="ahd"><h2 id="mTitle">Mute</h2><button class="x" id="mX" type="button" aria-label="Close">✕</button></div>
+  <div id="mBody"></div>
+</dialog>
 <dialog id="adm" aria-labelledby="admTitle">
   <div class="ahd"><h2 id="admTitle">Channels</h2><button class="x" id="admX" type="button" aria-label="Close">✕</button></div>
   <div id="admBody"></div>
@@ -312,7 +333,8 @@ function store(k, v) { try { if (v === null) sessionStorage.removeItem(k); else 
 
 /* ---------- server ----------
    Every call is a database function: chat_member_check, chat_member_login, chat_member_setup, chat_staff_login, chat_me, chat_logout,
-   chat_poll, chat_messages, chat_send, chat_edit, chat_delete, chat_mark_read. ?demo answers them in the browser instead. */
+   chat_poll, chat_messages, chat_send, chat_edit, chat_delete, chat_mark_read, chat_mute, chat_unmute, chat_admin_pin_reset.
+   ?demo answers them in the browser instead. */
 function rpc(name, body) {
   var ctl = window.AbortController ? new AbortController() : null;
   var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
@@ -389,7 +411,8 @@ function rich(text) {   // links and @mentions, built as elements so nothing is 
 
 /* ---------- state ---------- */
 var me = null, chans = [], cur = null, msgs = [], nodes = {}, lastId = 0, serverNow = null, stick = true, newCount = 0,
-    replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "", srvSig = null;
+    replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "", srvSig = null,
+    muteMe = null, mutedList = [], mutedSig = "", wasMuted = false, lpAt = 0, lp = null;
 var log = $("log"), box = $("box");
 
 /* ---------- sign in ---------- */
@@ -452,7 +475,8 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
   $("meName").textContent = me.name;
   $("meSub").textContent = me.kind === "board" ? "Board login" : me.kind === "account" ? "Account" : [me.role && me.role !== "Member" ? me.role : "Member", me.committee].filter(Boolean).join(" · ");
   $("cmLink").hidden = me.kind === "member";
-  $("admBtn").hidden = !canManage();
+  $("admBtn").hidden = !canManage(); $("mutedBtn").hidden = !canMod();
+  muteMe = null; mutedList = []; mutedSig = ""; wasMuted = false; mutedUI();
   fails = 0; chanSig = ""; srvSig = null; lastRead = {}; drafts = {};
   var mine = tok;
   return loadChans().then(function () {
@@ -465,6 +489,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
 function signOut(msg) {
   var t = tok; tok = null; clearTimeout(pollT); loadSeq++;
   if ($("adm").open) $("adm").close(); $("admBody").textContent = ""; A = null; aEd = null; $("admBtn").hidden = true;
+  closeMenu(); if ($("mdlg").open) $("mdlg").close(); $("mBody").textContent = ""; $("mutedBtn").hidden = true; muteMe = null; mutedList = []; mutedSig = ""; wasMuted = false;
   if (t && !DEMO) rpc("chat_logout", { p_token: t }).catch(function () {}); else if (t && DEMO) Demo.call("chat_logout", { p_token: t });
   me = null; cur = null; chans = []; msgs = []; nodes = {}; replyTo = null; editing = null; store("tb_tok", null); store("tb_ch", null); document.title = "Team chat · TEDxMSAUniversity";
   $("chans").textContent = ""; log.textContent = ""; box.value = ""; fitBox(); $("rbar").hidden = true; $("jump").hidden = true; $("conn").hidden = true; chanSig = "";   // nothing of this person stays on the page
@@ -476,7 +501,7 @@ $("out").addEventListener("click", function () { signOut(); });
 
 /* ---------- channels ---------- */
 function loadChans() {
-  return api("chat_poll", { p_channel: null, p_after: null, p_since: null }).then(function (r) { serverNow = r.now; mergeChans(r.channels || []); });
+  return api("chat_poll", { p_channel: null, p_after: null, p_since: null }).then(function (r) { serverNow = r.now; takeMutes(r); mergeChans(r.channels || []); });
 }
 function visibleNow() { return !document.hidden && stick; }
 function mergeChans(list) {
@@ -525,8 +550,9 @@ function openChan(id) {
   }).catch(function (e) { if (seq !== loadSeq) return; if (isSession(e)) signOut("Session expired. Sign in again."); else { log.textContent = ""; log.appendChild(el("p", { class: "empty", text: e.message })); } });
 }
 function setComposer() {
-  var w = !!cur && cur.can_write;
-  $("roTag").hidden = !cur || w; $("comp").hidden = !cur; $("crow").hidden = !w; $("ronote").hidden = w || !cur; $("rbar").hidden = !w || !replyTo;
+  var w = !!cur && cur.can_write, mu = w ? myMute() : null;
+  $("roTag").hidden = !cur || w; $("comp").hidden = !cur; $("crow").hidden = !w || !!mu; $("rbar").hidden = !w || !replyTo || !!mu;
+  $("ronote").hidden = (w && !mu) || !cur; $("ronote").textContent = mu ? muteText(mu) : "You can read this channel, but you can't post in it.";
   if (cur && w) box.placeholder = "Message #" + cur.name;
 }
 function renderAll() {
@@ -547,14 +573,16 @@ function appendNode(m, prev) {
 }
 function msgEl(m) {
   var a = m.author || {}, mine = !!m.mine, ok = !m.deleted;
-  var canRep = ok && cur && cur.can_write, canEd = ok && mine, canDel = ok && (mine || canMod());
-  var acts = (canRep || canEd || canDel) ? el("div", { class: "acts" },
+  var canRep = ok && cur && cur.can_write && !myMute(), canEd = ok && mine && !myMute(), canDel = ok && (mine || canMod());
+  var acts = el("div", { class: "acts" },
     canRep ? el("button", { type: "button", text: "Reply", on: { click: function (e) { e.stopPropagation(); setReply(m); } } }) : null,
     canEd ? el("button", { type: "button", text: "Edit", on: { click: function (e) { e.stopPropagation(); startEdit(m); } } }) : null,
-    canDel ? el("button", { type: "button", class: "d", text: "Delete", on: { click: function (e) { e.stopPropagation(); delMsg(m); } } }) : null) : null;
+    canDel ? el("button", { type: "button", class: "d", text: "Delete", on: { click: function (e) { e.stopPropagation(); delMsg(m); } } }) : null,
+    el("button", { type: "button", text: "\u22EF", "aria-label": "More options", "aria-haspopup": "menu", on: { click: function (e) { e.stopPropagation(); var r = e.currentTarget.getBoundingClientRect(); showMenu(m, r.right, r.bottom + 4, false, e.currentTarget); } } }));
   var sub = [a.role && a.role !== "Member" ? a.role : "", a.committee].filter(Boolean).join(" · ");
   var head = m._grp ? null : el("div", { class: "meta" }, el("b", { text: a.name || "Unknown" }),
     a.kind === "board" ? (a.name === "Board" ? null : el("span", { class: "tag board", text: "Board" })) : a.kind === "account" ? el("span", { class: "tag staff", text: "Staff" }) : null,
+    a.kind === "member" && mutedOf(a.member_id) ? el("span", { class: "tag muted", text: "Muted" }) : null,
     sub ? el("small", { text: sub }) : null, el("small", { title: full(m.created_at), text: hhmm(m.created_at) }));
   var q = m.reply_to ? el("div", { class: "quote", title: "Go to the message", on: { click: function () { jumpTo(m.reply_to.id); } } },
     el("b", { text: m.reply_to.name || "Unknown" }), el("span", { text: m.reply_to.deleted ? "Message deleted" : snip(m.reply_to.body) })) : null;
@@ -563,7 +591,7 @@ function msgEl(m) {
     m._grp ? el("div", { class: "gut", title: full(m.created_at), text: hhmm(m.created_at) }) : avatar(a.name || "?", a.kind),
     el("div", { class: "bd" }, head, q, txt), acts);
   row.addEventListener("click", function (e) {
-    if (!touch() || e.target.closest("a,button,textarea")) return;
+    if (!touch() || e.target.closest("a,button,textarea") || Date.now() - lpAt < 700) return;
     var on = row.classList.contains("act");
     Array.prototype.forEach.call(log.querySelectorAll(".msg.act"), function (x) { x.classList.remove("act"); });
     if (!on) row.classList.add("act");
@@ -619,7 +647,7 @@ box.addEventListener("keydown", function (e) {
 });
 $("send").addEventListener("click", send);
 function send() {
-  if (!cur || !cur.can_write || sending) return;
+  if (!cur || !cur.can_write || sending || myMute()) return;
   var body = box.value.trim(); if (!body) return;
   if (body.length > MAXLEN) { toast("Messages can be up to " + MAXLEN + " characters.", true); return; }
   var ch = cur; sending = true; $("send").disabled = true;
@@ -661,7 +689,7 @@ function poll() {
   var ch = cur, seq = loadSeq;
    api("chat_poll", { p_channel: ch ? ch.id : null, p_after: ch ? lastId : null, p_since: serverNow, p_sig: srvSig }).then(function (r) {
     if (!tok) return;
-    fails = 0; $("conn").hidden = true; serverNow = r.now; if (r.sig) srvSig = r.sig;
+    fails = 0; $("conn").hidden = true; serverNow = r.now; if (r.sig) srvSig = r.sig; takeMutes(r);
     if (seq === loadSeq && ch && cur && cur.id === ch.id) { (r.messages || []).forEach(addMsg); (r.updated || []).forEach(updMsg); }
     if (r.channels) mergeChans(r.channels);
   }).catch(function (e) {
@@ -673,11 +701,188 @@ function poll() {
 document.addEventListener("visibilitychange", function () { if (!document.hidden && tok) { clearTimeout(pollT); poll(); markRead(); } });
 window.addEventListener("focus", function () { markRead(); });
 
+/* ---------- mutes: a muted member can read but not post or edit ---------- */
+var DUR = [[10, "10 minutes"], [60, "1 hour"], [1440, "1 day"], [10080, "7 days"], [null, "Until unmuted"]];
+function when(iso) { return new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+function myMute() { var m = muteMe; if (!m) return null; if (m.until && Date.parse(m.until) <= Date.now()) return null; return m; }
+function muteText(m) { return "You're muted" + (m.until ? " until " + when(m.until) : "") + ". You can still read your channels." + (m.reason ? " Reason: " + m.reason : ""); }
+function mutedOf(id) { var i; if (!id) return null; for (i = 0; i < mutedList.length; i++) if (mutedList[i].member_id === id) return mutedList[i]; return null; }
+function refreshLog() {   // rebuild the visible messages so action bars and Muted tags match, keeping the scroll position
+  if (!cur || !msgs.length) return;
+  var st = log.scrollTop, was = stick; cancelEdit(); renderAll(); log.scrollTop = was ? log.scrollHeight : st;
+}
+function takeMutes(r) {   // the poll tells a member about his own mute, and moderators who is muted
+  var chg = false, now;
+  if (r && Object.prototype.hasOwnProperty.call(r, "mute")) muteMe = r.mute || null;
+  if (r && Array.isArray(r.muted)) { var sig = JSON.stringify(r.muted); if (sig !== mutedSig) { mutedSig = sig; mutedList = r.muted; chg = true; } }
+  now = !!myMute();
+  if (now !== wasMuted) { wasMuted = now; chg = true; toast(now ? muteText(muteMe) : "You can post again.", now); }
+  if (chg) { mutedUI(); if (cur) { setComposer(); refreshLog(); } }
+}
+function mutedUI() {
+  $("mutedBtn").textContent = "Muted members" + (mutedList.length ? " (" + mutedList.length + ")" : "");
+  if ($("mdlg").open && mMode === "list") renderMuted();
+}
+function fail(e) { if (isSession(e)) signOut("Session expired. Sign in again."); else toast(e.message, true); }
+var mMode = null;
+function mOpen(title, mode) { mMode = mode; $("mTitle").textContent = title; $("mBody").textContent = ""; if (!$("mdlg").open) $("mdlg").showModal(); }
+function openMute(a) {
+  var first = String(a.name).split(/\s+/)[0], mine = tok;
+  mOpen("Mute " + a.name, "mute");
+  var sel = el("select", { id: "muDur" }, DUR.map(function (d) { return el("option", { value: d[0] === null ? "" : String(d[0]), text: d[1] }); }));
+  sel.value = "60";
+  var b = $("mBody");
+  b.appendChild(el("p", { class: "hint", text: a.name + " will still be able to read, but can't send or edit messages. Everything is logged." }));
+  b.appendChild(el("div", { class: "afld" },
+    el("label", { for: "muDur", text: "For how long" }), sel,
+    el("label", { for: "muWhy", text: "Reason (optional, the member will see it)" }), el("input", { id: "muWhy", maxlength: "200", autocomplete: "off" })));
+  b.appendChild(el("p", { class: "err", id: "muErr", role: "alert" }));
+  b.appendChild(el("div", { class: "afoot" },
+    el("span", { class: "gap" }),
+    el("button", { class: "btn sec", type: "button", text: "Cancel", on: { click: function () { $("mdlg").close(); } } }),
+    el("button", { class: "btn warn", type: "button", id: "muGo", text: "Mute " + first, on: { click: function () {
+      var mins = sel.value === "" ? null : +sel.value, why = $("muWhy").value.trim(), btn = $("muGo");
+      btn.disabled = true; $("muErr").textContent = "";
+      api("chat_mute", { p_member: a.member_id, p_minutes: mins, p_reason: why || null }).then(function () {
+        if (tok !== mine) return;
+        $("mdlg").close(); toast("Muted " + a.name + (mins ? " for " + (DUR.filter(function (d) { return d[0] === mins; })[0] || [0, mins + " minutes"])[1] : " until unmuted") + ".");
+        srvSig = null; clearTimeout(pollT); poll();
+      }).catch(function (e) { if (tok !== mine) return; if (isSession(e)) { signOut("Session expired. Sign in again."); return; } $("muErr").textContent = e.message; }).then(function () { btn.disabled = false; });
+    } } })));
+  $("muWhy").focus();
+}
+function unmute(id, name) {
+  var mine = tok;
+  return api("chat_unmute", { p_member: id }).then(function () {
+    if (tok !== mine) return;
+    mutedList = mutedList.filter(function (x) { return x.member_id !== id; }); mutedSig = JSON.stringify(mutedList); mutedUI(); refreshLog();
+    toast("Unmuted " + (name || "member") + "."); srvSig = null; clearTimeout(pollT); poll();
+  }).catch(function (e) { if (tok === mine) fail(e); });
+}
+function renderMuted() {
+  var b = $("mBody"); b.textContent = "";
+  b.appendChild(el("p", { class: "hint", text: "Muted members can read their channels but can't post or edit. Right-click a message or a name to mute someone." }));
+  if (!mutedList.length) { b.appendChild(el("p", { class: "empty", text: "Nobody is muted." })); return; }
+  mutedList.forEach(function (x) {
+    var line = [x.until ? "until " + when(x.until) : "until unmuted", x.by ? "by " + x.by : "", x.reason || ""].filter(Boolean).join(" · ");
+    b.appendChild(el("div", { class: "mrow" }, el("div", { class: "mi" }, el("b", { text: x.name || "Member" }), el("small", { text: line })),
+      el("button", { class: "btn sec sm", type: "button", text: "Unmute", on: { click: function () { unmute(x.member_id, x.name); } } })));
+  });
+}
+$("mutedBtn").addEventListener("click", function () { drawer(false); mOpen("Muted members", "list"); renderMuted(); });
+$("mX").addEventListener("click", function () { $("mdlg").close(); });
+function resetPin(a) {
+  if (!confirm("Reset the PIN of " + a.name + "? Next time they sign in they will use the member password to choose a new PIN.")) return;
+  api("chat_admin_pin_reset", { p_member: a.member_id }).then(function () { toast("PIN reset for " + a.name + "."); }).catch(fail);
+}
+
+/* ---------- right-click (and long-press) menus on messages and people ---------- */
+var ctx = $("ctx"), ctxBack = null;
+function closeMenu(refocus) {
+  if (!ctx.classList.contains("on")) return;
+  ctx.classList.remove("on"); ctx.textContent = "";
+  if (refocus && ctxBack && ctxBack.isConnected) ctxBack.focus();
+  ctxBack = null;
+}
+function openMenu(x, y, title, items, back) {
+  var out = [];
+  items.forEach(function (it) { if (it === "-") { if (out.length && out[out.length - 1] !== "-") out.push(it); } else if (it) out.push(it); });
+  while (out.length && out[out.length - 1] === "-") out.pop();
+  if (!out.length) return false;
+  if (!ctx.classList.contains("on")) ctxBack = back || document.activeElement;
+  ctx.textContent = "";
+  if (title) ctx.appendChild(el("div", { class: "ctt", text: title }));
+  out.forEach(function (it) {
+    if (it === "-") ctx.appendChild(el("hr"));
+    else ctx.appendChild(el("button", { type: "button", role: "menuitem", class: it.danger ? "d" : null, text: it.text, on: { click: function (e) { e.stopPropagation(); closeMenu(false); it.run(); } } }));
+  });
+  ctx.classList.add("on");
+  var w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+  ctx.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
+  return true;
+}
+function copyText(t, ok) {
+  function done() { toast(ok); }
+  function old() {
+    var ta = el("textarea", { "aria-hidden": "true", tabindex: "-1" }), good = false;
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0"; ta.value = t; document.body.appendChild(ta); ta.select();
+    try { good = document.execCommand("copy"); } catch (e) {}
+    ta.remove(); if (good) done(); else toast("Couldn't copy.", true);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, old); else old();
+}
+function mention(n) {
+  if (!cur || !cur.can_write || myMute()) return;
+  var s = box.selectionStart || 0, e = box.selectionEnd || 0, v = box.value, pre = v.slice(0, s), ins = (pre && !/\s$/.test(pre) ? " " : "") + "@" + n + " ", at = (pre + ins).length;
+  box.value = pre + ins + v.slice(e); box.dispatchEvent(new Event("input")); box.focus(); box.setSelectionRange(at, at);
+}
+function personItems(m) {
+  var a = m.author || {}, items = [], first = String(a.name || "").split(/\s+/)[0];
+  if (!a.name) return items;
+  if (!m.mine && cur && cur.can_write && !myMute()) items.push({ text: "Mention @" + first, run: function () { mention(first); } });
+  items.push({ text: "Copy name", run: function () { copyText(a.name, "Name copied."); } });
+  if (a.kind === "member" && a.member_id && !m.mine) {
+    if (canMod()) items.push(mutedOf(a.member_id) ? { text: "Unmute " + first, run: function () { unmute(a.member_id, a.name); } } : { text: "Mute " + first + "\u2026", danger: true, run: function () { openMute(a); } });
+    if (canManage()) items.push({ text: "Reset PIN\u2026", danger: true, run: function () { resetPin(a); } });
+  }
+  return items;
+}
+function showMenu(m, x, y, personOnly, back) {
+  var ok = !m.deleted, items = [];
+  if (!personOnly) {
+    if (ok && cur && cur.can_write && !myMute()) items.push({ text: "Reply", run: function () { setReply(m); } });
+    if (ok) items.push({ text: "Copy text", run: function () { copyText(m.body || "", "Message copied."); } });
+    if (ok && m.mine && !myMute()) items.push({ text: "Edit message", run: function () { startEdit(m); } });
+    if (ok && (m.mine || canMod())) items.push({ text: "Delete message", danger: true, run: function () { delMsg(m); } });
+    items.push("-");
+  }
+  return openMenu(x, y, (m.author || {}).name || "", items.concat(personItems(m)), back);
+}
+function msgOf(row) { var id = row && row.getAttribute("data-id"), i; for (i = 0; i < msgs.length; i++) if (String(msgs[i].id) === id) return msgs[i]; return null; }
+log.addEventListener("contextmenu", function (e) {
+  var row = e.target.closest(".msg"), sel = window.getSelection && String(window.getSelection());
+  if (!row || e.target.closest("a,textarea")) return;   // links and the edit box keep the browser's own menu
+  if (sel && sel.trim() && row.contains(window.getSelection().anchorNode)) return;   // so does selected text, so it can be copied
+  var m = msgOf(row); if (!m) return;
+  e.preventDefault();
+  if (Date.now() - lpAt < 1000) return;   // a long-press already opened it
+  showMenu(m, e.clientX, e.clientY, !!e.target.closest(".av,.meta b"), null);
+});
+function clearLP() { if (lp) { clearTimeout(lp.t); lp = null; } }
+log.addEventListener("touchstart", function (e) {   // iPhones have no contextmenu event, so a half-second press opens the menu
+  clearLP();
+  if (e.touches.length !== 1 || e.target.closest("a,button,textarea")) return;
+  var row = e.target.closest(".msg"); if (!row) return;
+  var t = e.touches[0], x = t.clientX, y = t.clientY, person = !!e.target.closest(".av,.meta b");
+  lp = { x: x, y: y, t: setTimeout(function () {
+    lp = null; var m = msgOf(row);
+    if (m && showMenu(m, x, y, person, null)) { lpAt = Date.now(); if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) {} }
+  }, 500) };
+}, { passive: true });
+log.addEventListener("touchmove", function (e) { if (lp && e.touches[0] && (Math.abs(e.touches[0].clientX - lp.x) > 10 || Math.abs(e.touches[0].clientY - lp.y) > 10)) clearLP(); }, { passive: true });
+log.addEventListener("touchend", clearLP, { passive: true });
+log.addEventListener("touchcancel", clearLP, { passive: true });
+log.addEventListener("scroll", function () { closeMenu(); });
+document.addEventListener("pointerdown", function (e) { if (ctx.classList.contains("on") && !ctx.contains(e.target)) closeMenu(); }, true);
+window.addEventListener("resize", function () { closeMenu(); });
+window.addEventListener("blur", function () { closeMenu(); });
+ctx.addEventListener("keydown", function (e) {
+  var b = Array.prototype.slice.call(ctx.querySelectorAll("button")), i = b.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); b[(i + 1) % b.length].focus(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); b[(i <= 0 ? b.length : i) - 1].focus(); }
+  else if (e.key === "Home") { e.preventDefault(); b[0].focus(); }
+  else if (e.key === "End") { e.preventDefault(); b[b.length - 1].focus(); }
+  else if (e.key === "Tab") closeMenu(true);
+});
+new MutationObserver(function () { if (ctx.classList.contains("on")) { var f = ctx.querySelector("button"); if (f && !ctx.contains(document.activeElement)) f.focus({ preventScroll: true }); } }).observe(ctx, { attributes: true, attributeFilter: ["class"] });
+
 /* ---------- drawer (phones) ---------- */
 function drawer(on) { $("app").classList.toggle("open", on); $("burger").setAttribute("aria-expanded", String(on)); }
 $("burger").addEventListener("click", function () { drawer(!$("app").classList.contains("open")); });
 $("scrim").addEventListener("click", function () { drawer(false); });
-document.addEventListener("keydown", function (e) { if (e.key === "Escape") { drawer(false); cancelEdit(); } });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !ctx.classList.contains("on")) { drawer(false); cancelEdit(); } });
 
 /* ---------- channel editor: board and accounts with chat_manage ---------- */
 var A = null, aEd = null;   // A = everything from chat_admin_get, aEd = the channel open in the form
@@ -806,7 +1011,7 @@ $("admX").addEventListener("click", function () { $("adm").close(); });
 
 /* ---------- demo: the same functions, answered here with fake people ---------- */
 var Demo = (function () {
-  var seq = 0, sess = {}, reads = {}, rnd = 0;
+  var seq = 0, sess = {}, reads = {}, rnd = 0, mutes = {};
   var people = {
     "100001": { name: "Mariam Demo", com: "Marketing", role: "Member", pin: "1234", mid: "m1", cid: "k2", pid: null },
     "100002": { name: "Karim Demo", com: "Logistics", role: "Head of Logistics", pin: null, mid: "m2", cid: "k1", pid: "p1" },
@@ -875,6 +1080,11 @@ var Demo = (function () {
       return { id: c.id, name: c.name, topic: c.topic, category: c.category, kind: c.kind, sort: c.sort, can_write: acc(s, c).w, unread: u };
     });
   }
+  function isMod(s) { return s.kind === "board" || (s.perms || []).indexOf("chat_moderate") >= 0 || (s.perms || []).indexOf("chat_manage") >= 0; }
+  function muteOf(mid) { var x = mutes[mid]; if (x && x.until && x.until <= Date.now()) { delete mutes[mid]; x = null; } return x || null; }
+  function muteRow(mid) { var x = muteOf(mid); return x ? { member_id: mid, name: x.name, until: x.until ? new Date(x.until).toISOString() : null, reason: x.reason, by: x.by } : null; }
+  function notMuted(s) { var x = s.kind === "member" ? muteOf(s.p.mid) : null; if (x) throw new Error("You're muted" + (x.until ? " until " + new Date(x.until).toLocaleString() : "") + "."); }
+  function who(mid) { var k, i; for (k in people) if (people[k].mid === mid) return { name: people[k].name }; for (i = 0; i < M.length; i++) if (M[i].a.member_id === mid) return { name: M[i].a.name }; return null; }
   function need(s, id, w) { var c = chs.filter(function (x) { return x.id === id; })[0]; if (!c || !acc(s, c).r) throw new Error("You don't have access to that channel."); if (w && !acc(s, c).w) throw new Error("You can't post in this channel."); return c; }
   var H = {
     chat_member_check: function (a) { var p = people[a.p_id]; if (!p) throw new Error("No active member with that ID. Ask the board to add it."); return { status: p.pin ? "pin" : "setup" }; },
@@ -885,6 +1095,8 @@ var Demo = (function () {
     chat_logout: function (a) { delete sess[a.p_token]; return null; },
     chat_poll: function (a) {
       var s = auth(a), out = { now: new Date().toISOString(), channels: chanList(s), messages: [], updated: [] };
+      out.mute = s.kind === "member" ? muteRow(s.p.mid) : null;
+      if (isMod(s)) out.muted = Object.keys(mutes).map(muteRow).filter(Boolean);
       if (a.p_channel) {
         need(s, a.p_channel); var after = a.p_after || 0, since = a.p_since ? Date.parse(a.p_since) : Date.now();
         M.forEach(function (m) { if (m.ch !== a.p_channel) return; if (m.id > after) out.messages.push(fmt(m, s)); else if (m.upd > since) out.updated.push(fmt(m, s)); });
@@ -897,12 +1109,12 @@ var Demo = (function () {
       return { messages: l.slice(-n).map(function (m) { return fmt(m, s); }), has_more: l.length > n };
     },
     chat_send: function (a) {
-      var s = auth(a); need(s, a.p_channel, true); var b = String(a.p_body || "").trim();
+      var s = auth(a); need(s, a.p_channel, true); notMuted(s); var b = String(a.p_body || "").trim();
       if (!b) throw new Error("Write something first."); if (b.length > MAXLEN) throw new Error("Message too long.");
       return fmt(push(a.p_channel, s.kind === "member" ? { kind: "member", name: s.p.name, member_id: s.p.mid, role: s.p.role, committee: s.p.com } : { kind: s.kind, name: s.name }, b, null, a.p_reply_to), s);
     },
     chat_edit: function (a) {
-      var s = auth(a), m = M.filter(function (x) { return x.id === a.p_id; })[0]; if (!m || m.deleted || !fmt(m, s).mine) throw new Error("You can only edit your own messages.");
+      var s = auth(a), m = M.filter(function (x) { return x.id === a.p_id; })[0]; notMuted(s); if (!m || m.deleted || !fmt(m, s).mine) throw new Error("You can only edit your own messages.");
       m.body = String(a.p_body).trim(); m.edited = m.upd = Date.now(); return fmt(m, s);
     },
     chat_delete: function (a) {
@@ -911,6 +1123,23 @@ var Demo = (function () {
       m.deleted = true; m.upd = Date.now(); return fmt(m, s);
     },
     chat_mark_read: function (a) { var s = auth(a), k = key(s); reads[k] = reads[k] || {}; reads[k][a.p_channel] = Math.max(reads[k][a.p_channel] || 0, a.p_upto || 0); return null; },
+    chat_mute: function (a) {
+      var s = auth(a), w = who(a.p_member), mins = a.p_minutes;
+      if (!isMod(s)) throw new Error("You need the chat_moderate permission.");
+      if (!w) throw new Error("Member not found.");
+      if (s.kind === "member" && a.p_member === s.p.mid) throw new Error("You can't mute yourself.");
+      if (mins !== null && !(mins > 0 && mins <= 525600)) throw new Error("Choose how long to mute for.");
+      mutes[a.p_member] = { name: w.name, until: mins ? Date.now() + mins * 60000 : null, reason: String(a.p_reason || "").trim().slice(0, 200), by: s.name };
+      return muteRow(a.p_member);
+    },
+    chat_unmute: function (a) {
+      var s = auth(a); if (!isMod(s)) throw new Error("You need the chat_moderate permission.");
+      delete mutes[a.p_member]; return null;
+    },
+    chat_admin_pin_reset: function (a) {
+      mgr(auth(a)); var k, p = null; for (k in people) if (people[k].mid === a.p_member) p = people[k];
+      if (!p) throw new Error("Member not found."); p.pin = null; return null;
+    },
     chat_admin_get: function (a) {
       mgr(auth(a));
       return { channels: chs.slice().sort(function (x, y) { return (!!x.archived - !!y.archived) || x.sort - y.sort || x.name.localeCompare(y.name); }).map(adm),
