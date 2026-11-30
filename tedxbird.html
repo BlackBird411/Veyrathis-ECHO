@@ -61,6 +61,10 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
 .ch.unread{color:var(--ink);font-weight:800}
 .ch.on{background:var(--redbg);color:var(--ink);font-weight:800;box-shadow:inset 3px 0 0 var(--red)}
 .ch .u{background:var(--red);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:800;min-width:22px;text-align:center}
+  .ch[draggable=true],.cat[draggable=true]{cursor:grab}
+.ch.dragging,.cat.dragging{opacity:.4}
+.drop-t{box-shadow:inset 0 3px 0 var(--red)}
+.drop-b{box-shadow:inset 0 -3px 0 var(--red)}
 .ro{font-size:11px;font-weight:700;color:var(--mut);border:1px solid var(--line2);border-radius:3px;padding:0 6px;white-space:nowrap}
 .meb{border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px))}
 .meb .row{display:flex;align-items:center;gap:10px}
@@ -265,7 +269,7 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
     <nav id="chans" aria-label="Channel list"></nav>
     <div class="meb">
       <div class="row"><div id="meav"></div><div class="mei"><b id="meName"></b><small id="meSub"></small></div></div>
-      <div class="row b"><button class="btn sec sm" id="mutedBtn" type="button" hidden>Muted members</button><button class="btn sec sm" id="admBtn" type="button" hidden>Manage channels</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
+      <div class="row b"><button class="btn sec sm" id="mutedBtn" type="button" hidden>Muted members</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
     </div>
   </aside>
   <div id="scrim"></div>
@@ -412,7 +416,7 @@ function rich(text) {   // links and @mentions, built as elements so nothing is 
 /* ---------- state ---------- */
 var me = null, chans = [], cur = null, msgs = [], nodes = {}, lastId = 0, serverNow = null, stick = true, newCount = 0,
     replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "", srvSig = null,
-    muteMe = null, mutedList = [], mutedSig = "", mutesSig = "", wasMuted = false, lpAt = 0, lp = null;
+    muteMe = null, mutedList = [], mutedSig = "", mutesSig = "", wasMuted = false, lpAt = 0, lp = null, drag = null, orderBusy = false;
 var log = $("log"), box = $("box");
 
 /* ---------- sign in ---------- */
@@ -475,7 +479,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
   $("meName").textContent = me.name;
   $("meSub").textContent = me.kind === "board" ? "Board login" : me.kind === "account" ? "Account" : [me.role && me.role !== "Member" ? me.role : "Member", me.committee].filter(Boolean).join(" · ");
   $("cmLink").hidden = me.kind === "member";
-  $("admBtn").hidden = !canManage(); $("mutedBtn").hidden = !canMod();
+  $("mutedBtn").hidden = !canMod();
   muteMe = null; mutedList = []; mutedSig = ""; mutesSig = ""; wasMuted = false; mutedUI();
   fails = 0; chanSig = ""; srvSig = null; lastRead = {}; drafts = {};
   var mine = tok;
@@ -488,7 +492,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
 }
 function signOut(msg) {
   var t = tok; tok = null; clearTimeout(pollT); loadSeq++;
-  if ($("adm").open) $("adm").close(); $("admBody").textContent = ""; A = null; aEd = null; $("admBtn").hidden = true;
+  if ($("adm").open) $("adm").close(); $("admBody").textContent = ""; A = null; aEd = null;
   closeMenu(); if ($("mdlg").open) $("mdlg").close(); $("mBody").textContent = ""; $("mutedBtn").hidden = true; muteMe = null; mutedList = []; mutedSig = ""; mutesSig = ""; wasMuted = false; rtStop();
   if (t && !DEMO) rpc("chat_logout", { p_token: t }).catch(function () {}); else if (t && DEMO) Demo.call("chat_logout", { p_token: t });
   me = null; cur = null; chans = []; msgs = []; nodes = {}; replyTo = null; editing = null; store("tb_tok", null); store("tb_ch", null); document.title = "Team chat · TEDxMSAUniversity";
@@ -505,6 +509,7 @@ function loadChans() {
 }
 function visibleNow() { return !document.hidden && stick; }
 function mergeChans(list) {
+  if (orderBusy) return;   // a new order is being saved; the next check brings the final list
   chans = list.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name); });
   if (cur) { var again = chans.filter(function (c) { return c.id === cur.id; })[0]; if (again) cur = again; else { cur = null; if (chans[0]) openChan(chans[0].id); else showNoChan(); } }
   renderChans(); rtSync();
@@ -514,14 +519,15 @@ function renderChans() {
   var sig = chans.map(function (c) { return [c.id, c.name, c.category, c.can_write, unreadOf(c), cur && cur.id === c.id].join("|"); }).join(";");
   var total = chans.reduce(function (n, c) { return n + unreadOf(c); }, 0);
   document.title = (total ? "(" + total + ") " : "") + "Team chat · TEDxMSAUniversity";
-  if (sig === chanSig) return;
+  if (sig === chanSig || drag) return;   // not while a channel is being dragged
   chanSig = sig;
   var host = $("chans"), cat = null; host.textContent = "";
   chans.forEach(function (c) {
-    if ((c.category || "") !== cat) { cat = c.category || ""; if (cat) host.appendChild(el("div", { class: "cat", text: cat })); }
+    if ((c.category || "") !== cat) { cat = c.category || ""; if (cat) host.appendChild(el("div", { class: "cat", "data-cat": cat, draggable: canManage() ? "true" : null, text: cat })); }
     var u = unreadOf(c);
-    host.appendChild(el("button", { class: "ch" + (u ? " unread" : "") + (cur && cur.id === c.id ? " on" : ""), type: "button", "aria-current": cur && cur.id === c.id ? "true" : null, on: { click: function () { openChan(c.id); } } },
-      el("span", { class: "h", text: "#" }), el("span", { class: "n", text: c.name }),
+    host.appendChild(el("div", { class: "ch" + (u ? " unread" : "") + (cur && cur.id === c.id ? " on" : ""), role: "button", tabindex: "0", "data-id": c.id, draggable: canManage() ? "true" : null, "aria-current": cur && cur.id === c.id ? "true" : null,
+      on: { click: function () { if (Date.now() - lpAt < 700) return; openChan(c.id); }, keydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } } } },
+                        el("span", { class: "h", text: "#" }), el("span", { class: "n", text: c.name }),
       u ? el("span", { class: "u", "aria-label": u + " unread", text: u > 99 ? "99+" : String(u) }) : null));
   });
   if (!chans.length) host.appendChild(el("p", { class: "empty", text: "No channels yet." }));
@@ -953,12 +959,38 @@ function admFail(e) {
   if (isSession(e)) { signOut("Session expired. Sign in again."); return; }
   if (aEd && $("aErr")) $("aErr").textContent = e.message; else admMsg(e.message);
 }
-function admOpen() {
+function admEditOpen(id, preset) {   // opens the channel form straight from the sidebar (right-click > Edit channel, or New channel)
+  var mine = tok;
   drawer(false);
   if (!$("adm").open) $("adm").showModal();
-  $("admTitle").textContent = "Channels"; aEd = null; admMsg("Loading…");
+  $("admTitle").textContent = "Channel"; aEd = null; admMsg("Loading…");
+  api("chat_admin_get", {}).then(function (r) {
+    if (tok !== mine) return;
+    A = r; var c = id ? A.channels.filter(function (x) { return x.id === id; })[0] : null;
+    if (id && !c) { admMsg("That channel no longer exists."); return; }
+    admEdit(c);
+    if (!c && preset) { $("aCat").value = preset.category || ""; $("aSort").value = String(preset.sort); }
+  }).catch(function (e) { if (tok === mine) admFail(e); });
+}
+function admArchivedOpen() {
   var mine = tok;
-  api("chat_admin_get", {}).then(function (r) { if (tok !== mine) return; A = r; admList(); }).catch(function (e) { if (tok === mine) admFail(e); });
+  drawer(false);
+  if (!$("adm").open) $("adm").showModal();
+  $("admTitle").textContent = "Archived channels"; aEd = null; admMsg("Loading…");
+  api("chat_admin_get", {}).then(function (r) {
+    if (tok !== mine) return;
+    A = r; var b = $("admBody"), l = A.channels.filter(function (c) { return c.archived; });
+    if (!l.length) { admMsg("No archived channels."); return; }
+    b.textContent = ""; b.appendChild(el("p", { class: "hint", text: "Archived channels are hidden for everyone. Their messages are kept." }));
+    l.forEach(function (c) {
+      var btn = el("button", { class: "btn sec sm", type: "button", text: "Restore", on: { click: function () {
+        btn.disabled = true;
+        api("chat_admin_archive", { p_id: c.id, p_archived: false }).then(function () { row.remove(); toast("Restored #" + c.name + "."); admRefresh(); })
+          .catch(function (e) { btn.disabled = false; fail(e); });
+      } } }), row = el("div", { class: "mrow" }, el("div", { class: "mi" }, el("b", { text: "#" + c.name }), el("small", { text: [c.category || "No category", c.messages + " message" + (c.messages === 1 ? "" : "s")].join(" · ") })), btn);
+      b.appendChild(row);
+    });
+  }).catch(function (e) { if (tok === mine) admFail(e); });
 }
 function admRefresh() { if (!tok) return; srvSig = null; clearTimeout(pollT); poll(); }   // the sidebar picks up the change right away
 function admSort() { A.channels.sort(function (a, b) { return (a.archived - b.archived) || (a.sort - b.sort) || a.name.localeCompare(b.name); }); }
@@ -1037,7 +1069,7 @@ function admEdit(c) {
     el("p", { class: "hint", text: "A person who matches any rule can see the channel. If any of his matching rules says Read and post, he can post." }),
     el("p", { class: "err", id: "aErr", role: "alert" }),
     el("div", { class: "afoot" },
-      el("button", { class: "btn sec", type: "button", text: "Back", on: { click: function () { admList(); } } }),
+      el("button", { class: "btn sec", type: "button", text: "Cancel", on: { click: function () { $("adm").close(); } } }),
       aEd.id ? el("button", { class: "btn warn", type: "button", id: "aArch", text: aEd.archived ? "Restore" : "Archive", on: { click: admArchive } }) : null,
       el("span", { class: "gap" }),
       el("button", { class: "btn", type: "button", id: "aSave", text: aEd.id ? "Save" : "Create channel", on: { click: admSave } }))));
@@ -1054,7 +1086,7 @@ function admSave() {
   btn.disabled = true;
   api("chat_admin_save", { p_id: aEd.id, p_data: { name: name, topic: $("aTopic").value, category: $("aCat").value, kind: $("aKind").value, sort: /^\d{1,4}$/.test(s) ? s : "50", rules: rules } }).then(function (c) {
     if (tok !== mine) return;
-    admPut(c); admList((wasNew ? "Created #" : "Saved #") + c.name + "."); admRefresh();
+    $("adm").close(); toast((wasNew ? "Created #" : "Saved #") + c.name + "."); admRefresh();
   }).catch(function (e) { if (tok === mine) admFail(e); }).then(function () { btn.disabled = false; });
 }
 function admArchive() {
@@ -1063,12 +1095,137 @@ function admArchive() {
   btn.disabled = true;
   api("chat_admin_archive", { p_id: aEd.id, p_archived: to }).then(function (c) {
     if (tok !== mine) return;
-    admPut(c); admList((to ? "Archived #" : "Restored #") + c.name + "."); admRefresh();
+     $("adm").close(); toast((to ? "Archived #" : "Restored #") + c.name + "."); admRefresh();
   }).catch(function (e) { if (tok === mine) admFail(e); }).then(function () { btn.disabled = false; });
 }
-$("admBtn").addEventListener("click", admOpen);
 $("admX").addEventListener("click", function () { $("adm").close(); });
 
+/* ---------- channel list: managers drag to reorder and right-click (or long-press) to edit ---------- */
+var chansEl = $("chans"), lp2 = null;
+function chanById(id) { var i; for (i = 0; i < chans.length; i++) if (chans[i].id === id) return chans[i]; return null; }
+function firstIdx(cat) { var i; for (i = 0; i < chans.length; i++) if ((chans[i].category || "") === cat) return i; return -1; }
+function orderSig(list) { return list.map(function (c) { return c.id + "|" + (c.category || ""); }).join(";"); }
+function pushOrder(list, before) {   // list = every channel in its new order (groups already set); before = orderSig of the old order
+  if (orderSig(list) === before) return;
+  var step = Math.max(1, Math.min(10, Math.floor(9999 / (list.length + 1))));
+  var items = list.map(function (c, i) { c.sort = (i + 1) * step; return { id: c.id, sort: c.sort, category: c.category || "" }; });
+  chans = list; chanSig = ""; renderChans(); orderBusy = true;
+  api("chat_admin_reorder", { p_items: items }).then(function () { orderBusy = false; admRefresh(); })
+    .catch(function (e) { orderBusy = false; admRefresh(); fail(e); });   // the refresh puts the saved order back
+}
+function placeChan(id, beforeId, cat) {
+  var b = orderSig(chans), c = chanById(id), list, at;
+  if (!c) return;
+  list = chans.filter(function (x) { return x !== c; });
+  at = beforeId === id ? chans.indexOf(c) : beforeId ? list.indexOf(chanById(beforeId)) : list.length;
+  if (at < 0) return;
+  c.category = cat; list.splice(at, 0, c); pushOrder(list, b);
+}
+function placeGroup(cat, target, after) {
+  var b = orderSig(chans), moving = chans.filter(function (x) { return (x.category || "") === cat; }), rest = chans.filter(function (x) { return (x.category || "") !== cat; }), i, at = -1;
+  if (!moving.length || cat === target) return;
+  for (i = 0; i < rest.length; i++) if ((rest[i].category || "") === target) { if (!after) { at = i; break; } at = i + 1; }
+  if (at < 0) return;
+  Array.prototype.splice.apply(rest, [at, 0].concat(moving)); pushOrder(rest, b);
+}
+function shift(c, d) {   // Move up / Move down: swaps inside a group, and at a group's edge moves the channel into the next group
+  var b = orderSig(chans), list = chans.slice(), i = list.indexOf(c), n = list[i + d];
+  if (!n) return;
+  if ((n.category || "") === (c.category || "")) { list[i] = n; list[i + d] = c; } else c.category = n.category || "";
+  pushOrder(list, b);
+}
+function newChan(cat) {
+  var last = null;
+  chans.forEach(function (x) { if ((x.category || "") === cat) last = x; });
+  admEditOpen(null, { category: cat, sort: Math.min(9999, last ? last.sort + 1 : chans.length ? chans[chans.length - 1].sort + 10 : 10) });
+}
+function archiveChan(c) {
+  if (!confirm("Archive #" + c.name + "? It disappears for everyone. Its messages are kept, and you can restore it from the channel list menu (Archived channels).")) return;
+  api("chat_admin_archive", { p_id: c.id, p_archived: true }).then(function () { toast("Archived #" + c.name + "."); admRefresh(); }).catch(fail);
+}
+function renameGroup(g) {
+  var n = prompt("Rename group", g), b, list;
+  if (n === null) return;
+  n = n.trim().slice(0, 40);
+  if (!n || n === g) return;
+  if (chans.some(function (c) { return (c.category || "") === n; })) { toast("There is already a group called " + n + ".", true); return; }
+  b = orderSig(chans); list = chans.slice();
+  list.forEach(function (c) { if ((c.category || "") === g) c.category = n; });
+  pushOrder(list, b);
+}
+function chanMenu(t, x, y) {
+  var node = t && t.closest ? t.closest("[data-id],[data-cat]") : null, c = node && node.hasAttribute("data-id") ? chanById(node.getAttribute("data-id")) : null,
+      g = node && !c ? node.getAttribute("data-cat") : null, i, arch = { text: "Archived channels\u2026", run: admArchivedOpen };
+  if (c) {
+    i = chans.indexOf(c);
+    return openMenu(x, y, "#" + c.name, [
+      { text: "Edit channel\u2026", run: function () { admEditOpen(c.id); } },
+      i > 0 ? { text: "Move up", run: function () { shift(c, -1); } } : null,
+      i < chans.length - 1 ? { text: "Move down", run: function () { shift(c, 1); } } : null, "-",
+      { text: "New channel here\u2026", run: function () { newChan(c.category || ""); } },
+      { text: "Archive\u2026", danger: true, run: function () { archiveChan(c); } }, "-", arch], node);
+  }
+  if (g !== null) return openMenu(x, y, g, [
+    { text: "Rename group\u2026", run: function () { renameGroup(g); } },
+    { text: "New channel in group\u2026", run: function () { newChan(g); } }, "-", arch], node);
+  return openMenu(x, y, "", [{ text: "New channel\u2026", run: function () { newChan(""); } }, arch], null);
+}
+chansEl.addEventListener("contextmenu", function (e) {
+  if (!canManage()) return;
+  e.preventDefault();
+  if (Date.now() - lpAt < 1000) return;   // a long-press already opened it
+  chanMenu(e.target, e.clientX, e.clientY);
+});
+function clearLP2() { if (lp2) { clearTimeout(lp2.t); lp2 = null; } }
+chansEl.addEventListener("touchstart", function (e) {   // phones: a half-second press opens the same menu
+  clearLP2();
+  if (!canManage() || e.touches.length !== 1) return;
+  var t = e.touches[0], x = t.clientX, y = t.clientY, tgt = e.target;
+  lp2 = { x: x, y: y, t: setTimeout(function () {
+    lp2 = null;
+    if (chanMenu(tgt, x, y)) { lpAt = Date.now(); if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) {} }
+  }, 500) };
+}, { passive: true });
+chansEl.addEventListener("touchmove", function (e) { if (lp2 && e.touches[0] && (Math.abs(e.touches[0].clientX - lp2.x) > 10 || Math.abs(e.touches[0].clientY - lp2.y) > 10)) clearLP2(); }, { passive: true });
+chansEl.addEventListener("touchend", clearLP2, { passive: true });
+chansEl.addEventListener("touchcancel", clearLP2, { passive: true });
+
+function dropPoint(e) {   // where a dragged channel or group would land
+  var t = e.target && e.target.closest ? e.target.closest("[data-id],[data-cat]") : null, r, top, c, i, g, f;
+  if (!t) { c = chans[chans.length - 1]; return c ? { el: null, cls: "", beforeId: null, cat: c.category || "", group: c.category || "" } : null; }
+  r = t.getBoundingClientRect(); top = e.clientY < r.top + r.height / 2;
+  if (t.hasAttribute("data-cat")) { g = t.getAttribute("data-cat"); f = chans[firstIdx(g)]; return { el: t, cls: "drop-t", beforeId: f ? f.id : null, cat: g, group: g }; }
+  c = chanById(t.getAttribute("data-id")); if (!c) return null; i = chans.indexOf(c);
+  return top ? { el: t, cls: "drop-t", beforeId: c.id, cat: c.category || "", group: c.category || "" }
+             : { el: t, cls: "drop-b", beforeId: chans[i + 1] ? chans[i + 1].id : null, cat: c.category || "", group: c.category || "" };
+}
+function clearDrop() { Array.prototype.forEach.call(chansEl.querySelectorAll(".drop-t,.drop-b,.dragging"), function (n) { n.classList.remove("drop-t", "drop-b", "dragging"); }); }
+chansEl.addEventListener("dragstart", function (e) {
+  var t = e.target && e.target.closest ? e.target.closest("[data-id],[data-cat]") : null;
+  if (!canManage() || !t) return;
+  drag = t.hasAttribute("data-id") ? { kind: "ch", id: t.getAttribute("data-id") } : { kind: "cat", cat: t.getAttribute("data-cat") };
+  e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", "tedxbird"); } catch (er) {}   // Firefox needs some data
+  closeMenu(); t.classList.add("dragging");
+});
+chansEl.addEventListener("dragover", function (e) {
+  if (!drag) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = "move";
+  var p = dropPoint(e), up;
+  Array.prototype.forEach.call(chansEl.querySelectorAll(".drop-t,.drop-b"), function (n) { n.classList.remove("drop-t", "drop-b"); });
+  if (p && p.el) { if (drag.kind === "cat") { up = firstIdx(drag.cat) > firstIdx(p.group); p.el.classList.add(up ? "drop-t" : "drop-b"); } else p.el.classList.add(p.cls); }
+});
+chansEl.addEventListener("dragleave", function (e) { if (!e.relatedTarget || !chansEl.contains(e.relatedTarget)) clearDrop(); });
+chansEl.addEventListener("drop", function (e) {
+  if (!drag) return;
+  e.preventDefault();
+  var p = dropPoint(e), d = drag; drag = null; clearDrop();
+  if (!p) return;
+  if (d.kind === "ch") placeChan(d.id, p.beforeId, p.cat); else placeGroup(d.cat, p.group, firstIdx(d.cat) < firstIdx(p.group));
+});
+chansEl.addEventListener("dragend", function () { drag = null; clearDrop(); renderChans(); });
+
+/* ---------- demo: the same functions, answered here with fake people ---------- */
+  
 /* ---------- demo: the same functions, answered here with fake people ---------- */
 var Demo = (function () {
   var seq = 0, sess = {}, reads = {}, rnd = 0, mutes = {};
@@ -1199,6 +1356,14 @@ var Demo = (function () {
     },
     chat_mutes_list: function (a) { var s = auth(a); if (!isMod(s)) throw new Error("Only moderators can see who is muted."); return Object.keys(mutes).map(muteRow).filter(Boolean); },
     chat_my_mute: function (a) { var s = auth(a), x = s.kind === "member" ? muteRow(s.p.mid) : null; return x ? { until: x.until, reason: x.reason || null } : null; },
+    chat_admin_reorder: function (a) {
+      mgr(auth(a));
+      (a.p_items || []).forEach(function (it) {
+        var c = chs.filter(function (x) { return x.id === it.id; })[0]; if (!c) return;
+        c.sort = +it.sort; if (Object.prototype.hasOwnProperty.call(it, "category")) c.category = String(it.category || "").trim().slice(0, 40);
+      });
+      return chs.map(function (c) { return { id: c.id, sort: c.sort, category: c.category }; });
+    },
     chat_admin_pin_reset: function (a) {
       mgr(auth(a)); var k, p = null; for (k in people) if (people[k].mid === a.p_member) p = people[k];
       if (!p) throw new Error("Member not found."); p.pin = null; return null;
