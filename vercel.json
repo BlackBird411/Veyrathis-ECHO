@@ -5,8 +5,9 @@
   "rewrites": [
     { "source": "/controlsh123", "destination": "/index.html" },
     { "source": "/play", "destination": "/play.html" },
-    { "source": "/analytics", "destination": "/analytics.html" },
-    { "source": "/club-management", "destination": "/club-management.html" }
+      { "source": "/analytics", "destination": "/analytics.html" },
+    { "source": "/club-management", "destination": "/club-management.html" },
+    { "source": "/tedxbird", "destination": "/tedxbird.html" }
   ],
   "headers": [
     { "source": "/og-image.jpg", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
