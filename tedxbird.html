@@ -152,6 +152,44 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
   .msg.act{padding-bottom:42px}
   .msg.act .acts{top:auto;bottom:6px;right:auto;left:66px}
 }
+/* channel editor (chat_manage) */
+#adm{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0;color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#adm::backdrop{background:rgba(0,0,0,.45)}
+.ahd{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)}
+.ahd h2{flex:1;min-width:0;margin:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ahd .x{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;padding:6px 10px;color:var(--mut)}
+#admBody{padding:16px 18px 20px}
+.atop{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+.atop .hint{flex:1;margin:0}
+.hint{color:var(--mut);font-size:13px;margin:6px 0 0}
+.asec{margin:18px 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:800}
+.arow{display:flex;flex-direction:column;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:4px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
+.arow:hover{border-color:var(--ink)}
+.arow b{font-weight:800}
+.arow small{color:var(--mut);font-size:13px}
+.arow.arch{background:var(--soft)}
+.afld label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
+.afld input,.afld select{width:100%;padding:10px 12px;border:1.5px solid var(--ink);border-radius:3px;background:#fff;font-size:16px}
+.afld input:disabled{background:var(--soft);color:var(--mut);border-color:var(--line2)}
+.agrid{display:grid;grid-template-columns:2fr 1fr;gap:0 12px}
+.rule{display:grid;grid-template-columns:1.1fr 1.5fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px}
+.rule select{width:100%;min-width:0;padding:8px 10px;border:1.5px solid var(--line2);border-radius:3px;background:#fff;font-size:15px}
+.rule select:disabled{background:var(--soft);color:var(--mut)}
+.rule .rx{border:0;background:transparent;font-size:16px;cursor:pointer;padding:6px 9px;color:var(--mut)}
+.rule .rx:hover{color:var(--red-d)}
+.aok{margin:0 0 12px;padding:9px 12px;background:var(--soft);border-left:3px solid var(--ink);font-weight:700;font-size:14px}
+.afoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px}
+.afoot .gap{flex:1}
+.btn.warn{background:#fff;color:var(--red-d);border-color:var(--red-d)}
+.btn.warn:hover{background:var(--redbg)}
+@media (max-width:760px){
+  .agrid{grid-template-columns:1fr}
+  .rule{grid-template-columns:1fr auto;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .rule select:nth-child(2){grid-column:1/3;grid-row:2}
+  .rule select:nth-child(2):disabled{display:none}
+  .rule select:nth-child(3){grid-column:1/3;grid-row:3}
+  .rule .rx{grid-column:2;grid-row:1}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -211,7 +249,7 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
     <nav id="chans" aria-label="Channel list"></nav>
     <div class="meb">
       <div class="row"><div id="meav"></div><div class="mei"><b id="meName"></b><small id="meSub"></small></div></div>
-      <div class="row b"><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
+      <div class="row b"><button class="btn sec sm" id="admBtn" type="button" hidden>Manage channels</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
     </div>
   </aside>
   <div id="scrim"></div>
@@ -237,6 +275,10 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
   </section>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<dialog id="adm" aria-labelledby="admTitle">
+  <div class="ahd"><h2 id="admTitle">Channels</h2><button class="x" id="admX" type="button" aria-label="Close">✕</button></div>
+  <div id="admBody"></div>
+</dialog>
 
 <script>
 (function () {
@@ -320,7 +362,8 @@ function hhmm(iso) { return new Date(iso).toLocaleTimeString([], { hour: "2-digi
 function full(iso) { return new Date(iso).toLocaleString(); }
 function snip(s) { s = String(s || "").replace(/\s+/g, " "); return s.length > 90 ? s.slice(0, 90) + "…" : s; }
 function authorKey(m) { var a = m.author || {}; return a.kind + ":" + (a.member_id || a.name); }
-function canMod() { return !!me && (me.kind === "board" || (me.perms || []).indexOf("chat_moderate") >= 0); }
+function canMod() { return !!me && (me.kind === "board" || (me.perms || []).indexOf("chat_moderate") >= 0 || canManage()); }
+function canManage() { return !!me && (me.perms || []).indexOf("chat_manage") >= 0; }
 function touch() { return window.matchMedia && matchMedia("(hover: none)").matches; }
 function mentionsMe(m) {
   if (!me || m.mine || m.deleted || !m.body) return false;
@@ -409,6 +452,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
   $("meName").textContent = me.name;
   $("meSub").textContent = me.kind === "board" ? "Board login" : me.kind === "account" ? "Account" : [me.role && me.role !== "Member" ? me.role : "Member", me.committee].filter(Boolean).join(" · ");
   $("cmLink").hidden = me.kind === "member";
+  $("admBtn").hidden = !canManage();
   fails = 0; chanSig = ""; srvSig = null; lastRead = {}; drafts = {};
   var mine = tok;
   return loadChans().then(function () {
@@ -420,6 +464,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
 }
 function signOut(msg) {
   var t = tok; tok = null; clearTimeout(pollT); loadSeq++;
+  if ($("adm").open) $("adm").close(); $("admBody").textContent = ""; A = null; aEd = null; $("admBtn").hidden = true;
   if (t && !DEMO) rpc("chat_logout", { p_token: t }).catch(function () {}); else if (t && DEMO) Demo.call("chat_logout", { p_token: t });
   me = null; cur = null; chans = []; msgs = []; nodes = {}; replyTo = null; editing = null; store("tb_tok", null); store("tb_ch", null); document.title = "Team chat · TEDxMSAUniversity";
   $("chans").textContent = ""; log.textContent = ""; box.value = ""; fitBox(); $("rbar").hidden = true; $("jump").hidden = true; $("conn").hidden = true; chanSig = "";   // nothing of this person stays on the page
@@ -634,24 +679,152 @@ $("burger").addEventListener("click", function () { drawer(!$("app").classList.c
 $("scrim").addEventListener("click", function () { drawer(false); });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") { drawer(false); cancelEdit(); } });
 
+/* ---------- channel editor: board and accounts with chat_manage ---------- */
+var A = null, aEd = null;   // A = everything from chat_admin_get, aEd = the channel open in the form
+var WHO = [["all", "Everyone"], ["leaders", "Anyone with a position"], ["committee", "A committee"], ["position", "A position"], ["member", "A member"], ["account", "An account"]];
+function slug(t) { return String(t || "").trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40); }
+function admMsg(t) { var b = $("admBody"); b.textContent = ""; b.appendChild(el("p", { class: "empty", text: t })); }
+function admFail(e) {
+  if (isSession(e)) { signOut("Session expired. Sign in again."); return; }
+  if (aEd && $("aErr")) $("aErr").textContent = e.message; else admMsg(e.message);
+}
+function admOpen() {
+  drawer(false);
+  if (!$("adm").open) $("adm").showModal();
+  $("admTitle").textContent = "Channels"; aEd = null; admMsg("Loading…");
+  var mine = tok;
+  api("chat_admin_get", {}).then(function (r) { if (tok !== mine) return; A = r; admList(); }).catch(function (e) { if (tok === mine) admFail(e); });
+}
+function admRefresh() { if (!tok) return; srvSig = null; clearTimeout(pollT); poll(); }   // the sidebar picks up the change right away
+function admSort() { A.channels.sort(function (a, b) { return (a.archived - b.archived) || (a.sort - b.sort) || a.name.localeCompare(b.name); }); }
+function admPut(c) { A.channels = A.channels.filter(function (x) { return x.id !== c.id; }).concat([c]); admSort(); }
+function nameIn(list, id) { var x = (A[list] || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : null; }
+function whoLabel(r) {
+  var n = r.target === "committee" ? nameIn("committees", r.target_id) : r.target === "position" ? nameIn("positions", r.target_id)
+        : r.target === "member" ? nameIn("members", r.target_id) : r.target === "account" ? nameIn("accounts", r.target_id) : null;
+  var s = r.target === "all" ? "Everyone" : r.target === "leaders" ? "Position holders" : r.target === "committee" ? (n || "Removed") + " committee"
+        : r.target === "position" ? (n || "Removed position") : r.target === "account" ? (n || "Removed") + " (account)" : (n || "Former member");
+  return s + (r.can_write ? "" : " (read only)");
+}
+function admList(note) {
+  aEd = null; $("admTitle").textContent = "Channels";
+  var b = $("admBody"), arch = false; b.textContent = "";
+  if (note) b.appendChild(el("p", { class: "aok", role: "status", text: note }));
+  b.appendChild(el("div", { class: "atop" },
+    el("p", { class: "hint", text: "The board and accounts with chat_manage see and post everywhere. Accounts with chat_see_all can read every channel. Everyone else sees only what a channel's rules give them." }),
+    el("button", { class: "btn sm", type: "button", text: "New channel", on: { click: function () { admEdit(null); } } })));
+  A.channels.forEach(function (c) {
+    if (c.archived && !arch) { arch = true; b.appendChild(el("div", { class: "asec", text: "Archived" })); }
+    var who = c.rules.length ? c.rules.slice(0, 3).map(whoLabel).join(", ") + (c.rules.length > 3 ? " +" + (c.rules.length - 3) + " more" : "") : "No rules: board and managers only";
+    b.appendChild(el("button", { class: "arow" + (c.archived ? " arch" : ""), type: "button", on: { click: function () { admEdit(c); } } },
+      el("b", { text: "#" + c.name }),
+      el("small", { text: [c.category || "No category", c.kind === "announce" ? "Announcements" : null, c.messages + " message" + (c.messages === 1 ? "" : "s")].filter(Boolean).join(" · ") }),
+      el("small", { text: "Who: " + who })));
+  });
+  if (!A.channels.length) b.appendChild(el("p", { class: "empty", text: "No channels yet." }));
+}
+function ruleRow(r) {
+  var who = el("select", { "aria-label": "Who" }), tgt = el("select", { "aria-label": "Which one" }), wr = el("select", { "aria-label": "Access" }), row;
+  WHO.forEach(function (w) { who.appendChild(el("option", { value: w[0], text: w[1] })); });
+  wr.appendChild(el("option", { value: "1", text: "Read and post" })); wr.appendChild(el("option", { value: "0", text: "Read only" }));
+  function fill(keep) {
+    var t = who.value, l = { committee: A.committees, position: A.positions, member: A.members, account: A.accounts }[t] || null;
+    tgt.textContent = ""; tgt.disabled = !l;
+    if (!l) { tgt.appendChild(el("option", { value: "", text: "—" })); return; }
+    tgt.appendChild(el("option", { value: "", text: "Choose…" }));
+    l.forEach(function (x) {
+      var sub = t === "position" ? (x.committee || "All committees") : t === "member" ? x.committee : null;
+      tgt.appendChild(el("option", { value: x.id, text: x.name + (sub ? " · " + sub : "") + (x.active === false ? " (disabled)" : "") }));
+    });
+    if (keep && !l.some(function (x) { return x.id === keep; })) tgt.appendChild(el("option", { value: keep, text: t === "member" ? "Former member (not active)" : "Removed" }));
+    tgt.value = keep || "";
+  }
+  who.value = r.target; fill(r.target_id); wr.value = r.can_write ? "1" : "0";
+  who.addEventListener("change", function () { fill(null); if (!tgt.disabled) tgt.focus(); });
+  row = el("div", { class: "rule" }, who, tgt, wr, el("button", { class: "rx", type: "button", "aria-label": "Remove rule", title: "Remove rule", text: "✕", on: { click: function () { row.remove(); } } }));
+  row._get = function () { return { target: who.value, target_id: tgt.disabled ? null : (tgt.value || null), can_write: wr.value === "1" }; };
+  return row;
+}
+function admEdit(c) {
+  aEd = c ? JSON.parse(JSON.stringify(c)) : { id: null, name: "", topic: "", category: "", kind: "text", sort: 50, archived: false, locked: false, rules: [{ target: "all", target_id: null, can_write: true }] };
+  $("admTitle").textContent = c ? "#" + c.name + (c.archived ? " (archived)" : "") : "New channel";
+  var b = $("admBody"), cats = {}, dl = el("datalist", { id: "aCats" }), rules = el("div", { id: "aRules" });
+  b.textContent = "";
+  A.channels.forEach(function (x) { if (x.category && !cats[x.category]) { cats[x.category] = 1; dl.appendChild(el("option", { value: x.category })); } });
+  aEd.rules.forEach(function (r) { rules.appendChild(ruleRow(r)); });
+  var kind = el("select", { id: "aKind" }, el("option", { value: "text", text: "Normal" }), el("option", { value: "announce", text: "Announcements" }));
+  kind.value = aEd.kind;
+  var khint = el("p", { class: "hint" });
+  function kh() { khint.textContent = kind.value === "announce" ? "Only the board and moderators can post. The rules below decide who can read it." : "People post if their rule says Read and post."; }
+  kind.addEventListener("change", kh); kh();
+  b.appendChild(el("div", { class: "afld" },
+    el("div", { class: "agrid" },
+      el("div", {}, el("label", { for: "aName", text: "Name" }), el("input", { id: "aName", maxlength: "40", autocomplete: "off", value: aEd.name, disabled: aEd.locked ? "" : null, placeholder: "e.g. event-day" })),
+      el("div", {}, el("label", { for: "aSort", text: "Order" }), el("input", { id: "aSort", type: "number", min: "0", max: "9999", inputmode: "numeric", value: String(aEd.sort) }))),
+    aEd.locked ? el("p", { class: "hint", text: "This channel follows its committee's name. Rename the committee in club management." }) : el("p", { class: "hint", text: "Lowercase, spaces become dashes. Lower order shows first." }),
+    el("label", { for: "aTopic", text: "Topic" }), el("input", { id: "aTopic", maxlength: "200", autocomplete: "off", value: aEd.topic || "", placeholder: "What this channel is for" }),
+    el("div", { class: "agrid" },
+      el("div", {}, el("label", { for: "aCat", text: "Group in the sidebar" }), el("input", { id: "aCat", maxlength: "40", autocomplete: "off", list: "aCats", value: aEd.category || "", placeholder: "e.g. Committees" }), dl),
+      el("div", {}, el("label", { for: "aKind", text: "Type" }), kind)),
+    khint,
+    el("label", { text: "Who can see it" }), rules,
+    el("button", { class: "btn sec sm", type: "button", text: "Add rule", on: { click: function () { var r = ruleRow({ target: "committee", target_id: null, can_write: true }); rules.appendChild(r); r.querySelector("select").focus(); } } }),
+    el("p", { class: "hint", text: "A person who matches any rule can see the channel. If any of his matching rules says Read and post, he can post." }),
+    el("p", { class: "err", id: "aErr", role: "alert" }),
+    el("div", { class: "afoot" },
+      el("button", { class: "btn sec", type: "button", text: "Back", on: { click: function () { admList(); } } }),
+      aEd.id ? el("button", { class: "btn warn", type: "button", id: "aArch", text: aEd.archived ? "Restore" : "Archive", on: { click: admArchive } }) : null,
+      el("span", { class: "gap" }),
+      el("button", { class: "btn", type: "button", id: "aSave", text: aEd.id ? "Save" : "Create channel", on: { click: admSave } }))));
+  if (!aEd.locked) $("aName").focus();
+}
+function admSave() {
+  var err = $("aErr"), rules = [], bad = false, name = $("aName").value;
+  err.textContent = "";
+  Array.prototype.forEach.call($("aRules").children, function (row) { var r = row._get(); if (r.target !== "all" && r.target !== "leaders" && !r.target_id) bad = true; rules.push(r); });
+  if (!aEd.locked && !slug(name)) { err.textContent = "Give the channel a name."; return; }
+  if (bad) { err.textContent = "Choose who each rule is for, or remove it."; return; }
+  if (!rules.length && !confirm("This channel has no rules, so only the board and accounts with chat_manage or chat_see_all will see it. Save anyway?")) return;
+  var s = $("aSort").value.trim(), btn = $("aSave"), wasNew = !aEd.id, mine = tok;
+  btn.disabled = true;
+  api("chat_admin_save", { p_id: aEd.id, p_data: { name: name, topic: $("aTopic").value, category: $("aCat").value, kind: $("aKind").value, sort: /^\d{1,4}$/.test(s) ? s : "50", rules: rules } }).then(function (c) {
+    if (tok !== mine) return;
+    admPut(c); admList((wasNew ? "Created #" : "Saved #") + c.name + "."); admRefresh();
+  }).catch(function (e) { if (tok === mine) admFail(e); }).then(function () { btn.disabled = false; });
+}
+function admArchive() {
+  var to = !aEd.archived, btn = $("aArch"), mine = tok;
+  if (to && !confirm("Archive #" + aEd.name + "? It disappears for everyone. Its messages are kept and you can restore it here.")) return;
+  btn.disabled = true;
+  api("chat_admin_archive", { p_id: aEd.id, p_archived: to }).then(function (c) {
+    if (tok !== mine) return;
+    admPut(c); admList((to ? "Archived #" : "Restored #") + c.name + "."); admRefresh();
+  }).catch(function (e) { if (tok === mine) admFail(e); }).then(function () { btn.disabled = false; });
+}
+$("admBtn").addEventListener("click", admOpen);
+$("admX").addEventListener("click", function () { $("adm").close(); });
+
 /* ---------- demo: the same functions, answered here with fake people ---------- */
 var Demo = (function () {
   var seq = 0, sess = {}, reads = {}, rnd = 0;
   var people = {
-    "100001": { name: "Mariam Demo", com: "Marketing", role: "Member", pin: "1234", mid: "m1", tier: 9 },
-    "100002": { name: "Karim Demo", com: "Logistics", role: "Head of Logistics", pin: null, mid: "m2", tier: 3 },
-    "100003": { name: "Nour Demo", com: "Marketing", role: "Vice Head of Marketing", pin: "1111", mid: "m3", tier: 4 }
+    "100001": { name: "Mariam Demo", com: "Marketing", role: "Member", pin: "1234", mid: "m1", cid: "k2", pid: null },
+    "100002": { name: "Karim Demo", com: "Logistics", role: "Head of Logistics", pin: null, mid: "m2", cid: "k1", pid: "p1" },
+    "100003": { name: "Nour Demo", com: "Marketing", role: "Vice Head of Marketing", pin: "1111", mid: "m3", cid: "k2", pid: "p2" }
   };
   var staff = {
     board: { kind: "board", name: "Board", perms: ["chat_manage", "chat_moderate", "chat_see_all"] },
-    mod: { kind: "account", name: "Moderator", perms: ["chat_moderate"] }
+    mod: { kind: "account", name: "Moderator", aid: "a1", perms: ["chat_moderate"] }
   };
+  var coms = [{ id: "k1", name: "Logistics" }, { id: "k2", name: "Marketing" }];
+  var poss = [{ id: "p1", name: "Head", committee: "Logistics" }, { id: "p2", name: "Vice Head", committee: "Marketing" }];
+  function R(t, id, w) { return { target: t, target_id: id || null, can_write: w !== false }; }
   var chs = [
-    { id: "c1", name: "general", topic: "Everyone in the club", category: "Club", kind: "text", sort: 1, rule: "all" },
-    { id: "c2", name: "announcements", topic: "Official updates. Only staff can post.", category: "Club", kind: "announce", sort: 2, rule: "all" },
-    { id: "c3", name: "board", topic: "Board, curators and heads", category: "Leadership", kind: "text", sort: 3, rule: "board" },
-    { id: "c4", name: "marketing", topic: "Marketing committee", category: "Committees", kind: "text", sort: 4, rule: "Marketing" },
-    { id: "c5", name: "logistics", topic: "Logistics committee", category: "Committees", kind: "text", sort: 5, rule: "Logistics" }
+    { id: "c1", name: "general", topic: "Everyone in the club", category: "Club", kind: "text", sort: 1, rules: [R("all")], auto: "general" },
+    { id: "c2", name: "announcements", topic: "Official updates. Only staff can post.", category: "Club", kind: "announce", sort: 2, rules: [R("all")], auto: "announcements" },
+    { id: "c3", name: "board", topic: "Board, curators and heads", category: "Leadership", kind: "text", sort: 10, rules: [R("leaders")], auto: "board" },
+    { id: "c4", name: "marketing", topic: "Marketing committee", category: "Committees", kind: "text", sort: 101, rules: [R("committee", "k2")], auto: "committee:k2" },
+    { id: "c5", name: "logistics", topic: "Logistics committee", category: "Committees", kind: "text", sort: 102, rules: [R("committee", "k1")], auto: "committee:k1" }
   ];
   var bots = [["Lina Demo", "Marketing"], ["Omar Demo", "Logistics"], ["Sara Demo", "Marketing"], ["Youssef Demo", "Logistics"]];
   var lines = ["Anyone free to help with the posters tomorrow?", "Sent the updated schedule to the group.", "@Mariam can you check the caption before we post?", "Running 10 minutes late, start without me.", "Great work today everyone.", "Does anyone have the sponsor list?"];
@@ -671,11 +844,20 @@ var Demo = (function () {
   push("c4", N, "Please comment before Friday.", ago(88));
   push("c5", K, "Van is booked for the setup day.", ago(130));
   function auth(a) { var s = sess[a.p_token]; if (!s) throw new Error("Session expired, sign in again."); return s; }
-  function acc(s, c) {   // read and write for one person in one channel
+  function acc(s, c) {   // read and write for one person in one channel, same rules as chat_acc on the server
+    if (c.archived) return { r: false, w: false };
     if (s.kind === "board") return { r: true, w: true };
-    if (s.kind === "account") { var all = s.perms.indexOf("chat_see_all") >= 0; if (c.rule !== "all" && !all) return { r: false, w: false }; return { r: true, w: c.kind !== "announce" || s.perms.indexOf("chat_moderate") >= 0 }; }
-    var p = s.p, ok = c.rule === "all" || (c.rule === "board" && p.tier <= 4) || c.rule === p.com;
-    return { r: ok, w: ok && c.kind !== "announce" };
+    var p = s.p || {}, hit = c.rules.filter(function (r) {
+      if (r.target === "all") return true;
+      if (s.kind === "account") return r.target === "account" && r.target_id === s.aid;
+      return (r.target === "leaders" && !!p.pid) || (r.target === "committee" && r.target_id === p.cid) || (r.target === "position" && r.target_id === p.pid) || (r.target === "member" && r.target_id === p.mid);
+    }), rd = hit.length > 0, wr = hit.some(function (r) { return r.can_write; }), pm = s.perms || [];
+    if (s.kind === "account") {
+      if (pm.indexOf("chat_manage") >= 0) return { r: true, w: true };
+      if (!rd && pm.indexOf("chat_see_all") < 0) return { r: false, w: false };
+      return { r: true, w: c.kind === "announce" ? pm.indexOf("chat_moderate") >= 0 : wr };
+    }
+    return { r: rd, w: rd && wr && c.kind !== "announce" };
   }
   function key(s) { return s.kind === "member" ? "m:" + s.p.mid : "s:" + s.kind; }
   function me(s) { return s.kind === "member" ? { kind: "member", name: s.p.name, member_id: s.p.mid, role: s.p.role, committee: s.p.com, perms: [] } : { kind: s.kind, name: s.name, perms: s.perms }; }
@@ -728,8 +910,44 @@ var Demo = (function () {
       if (!fmt(m, s).mine && !(s.kind === "board" || (s.perms && s.perms.indexOf("chat_moderate") >= 0))) throw new Error("You can't delete that message.");
       m.deleted = true; m.upd = Date.now(); return fmt(m, s);
     },
-    chat_mark_read: function (a) { var s = auth(a), k = key(s); reads[k] = reads[k] || {}; reads[k][a.p_channel] = Math.max(reads[k][a.p_channel] || 0, a.p_upto || 0); return null; }
+    chat_mark_read: function (a) { var s = auth(a), k = key(s); reads[k] = reads[k] || {}; reads[k][a.p_channel] = Math.max(reads[k][a.p_channel] || 0, a.p_upto || 0); return null; },
+    chat_admin_get: function (a) {
+      mgr(auth(a));
+      return { channels: chs.slice().sort(function (x, y) { return (!!x.archived - !!y.archived) || x.sort - y.sort || x.name.localeCompare(y.name); }).map(adm),
+        committees: coms, positions: poss, accounts: [{ id: "a1", name: "Moderator", active: true }],
+        members: Object.keys(people).map(function (k) { return { id: people[k].mid, name: people[k].name, committee: people[k].com }; }) };
+    },
+    chat_admin_save: function (a) {
+      mgr(auth(a));
+      var d = a.p_data || {}, c = a.p_id ? chs.filter(function (x) { return x.id === a.p_id; })[0] : null, nm = slug(d.name), seen = {};
+      if (a.p_id && !c) throw new Error("That channel no longer exists. Close the editor and open it again.");
+      if (c && /^committee:/.test(c.auto || "")) nm = c.name;
+      if (!nm) throw new Error("Give the channel a name.");
+      if (chs.some(function (x) { return x.name === nm && !x.archived && x !== c; })) throw new Error("There is already a #" + nm + " channel.");
+      if (d.kind !== "text" && d.kind !== "announce") throw new Error("Unknown channel type.");
+      var rules = (d.rules || []).filter(function (r) {
+        if (["all", "leaders", "committee", "position", "member", "account"].indexOf(r.target) < 0) throw new Error("Unknown access rule.");
+        if (r.target !== "all" && r.target !== "leaders" && !r.target_id) throw new Error("An access rule is missing who it is for.");
+        var k = r.target + ":" + (r.target_id || ""); if (seen[k]) { seen[k].can_write = seen[k].can_write || r.can_write; return false; }
+        seen[k] = r; return true;
+      });
+      if (!c) { c = { id: "c" + (chs.length + 1) + Math.random().toString(36).slice(2, 6), archived: false, auto: null }; chs.push(c); }
+      c.name = nm; c.topic = String(d.topic || "").trim().slice(0, 200); c.category = String(d.category || "").trim().slice(0, 40); c.kind = d.kind;
+      c.sort = /^\d{1,4}$/.test(String(d.sort)) ? +d.sort : 50; c.rules = rules;
+      return adm(c);
+    },
+    chat_admin_archive: function (a) {
+      mgr(auth(a));
+      var c = chs.filter(function (x) { return x.id === a.p_id; })[0]; if (!c) throw new Error("That channel no longer exists.");
+      if (!a.p_archived && chs.some(function (x) { return x.name === c.name && !x.archived && x !== c; })) throw new Error("Another #" + c.name + " channel is open. Rename one of them first.");
+      c.archived = !!a.p_archived; return adm(c);
+    }
   };
+  function mgr(s) { if ((s.perms || []).indexOf("chat_manage") < 0) throw new Error("You need the chat_manage permission."); }
+  function adm(c) {
+    return { id: c.id, name: c.name, topic: c.topic, category: c.category, kind: c.kind, sort: c.sort, archived: !!c.archived, auto: c.auto, locked: /^committee:/.test(c.auto || ""),
+      messages: M.filter(function (m) { return m.ch === c.id && !m.deleted; }).length, rules: c.rules };
+  }
   var timer = null;
   function chatter() {   // somebody else posts every so often, so unread badges and live updates can be seen
     var c = chs[Math.floor(Math.random() * chs.length)], b = bots[Math.floor(Math.random() * bots.length)];
