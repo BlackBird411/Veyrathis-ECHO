@@ -285,6 +285,7 @@ function rpc(name, body) {
         if (/could not find the function|schema cache/i.test(msg)) msg = "The chat server isn't set up yet.";
         throw new Error(msg);
       }
+      if (j && typeof j.error === "string") throw new Error(j.error);   // sign-in refusals come back as { error }
       return j;
     });
   }).then(function (j) { clearTimeout(timer); return j; }, function (e) {
@@ -345,7 +346,7 @@ function rich(text) {   // links and @mentions, built as elements so nothing is 
 
 /* ---------- state ---------- */
 var me = null, chans = [], cur = null, msgs = [], nodes = {}, lastId = 0, serverNow = null, stick = true, newCount = 0,
-    replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "";
+    replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "", srvSig = null;
 var log = $("log"), box = $("box");
 
 /* ---------- sign in ---------- */
@@ -408,7 +409,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
   $("meName").textContent = me.name;
   $("meSub").textContent = me.kind === "board" ? "Board login" : me.kind === "account" ? "Account" : [me.role && me.role !== "Member" ? me.role : "Member", me.committee].filter(Boolean).join(" · ");
   $("cmLink").hidden = me.kind === "member";
-  fails = 0; chanSig = ""; lastRead = {}; drafts = {};
+  fails = 0; chanSig = ""; srvSig = null; lastRead = {}; drafts = {};
   var mine = tok;
   return loadChans().then(function () {
     if (tok !== mine) return;   // signed out while this was loading
@@ -613,9 +614,9 @@ function schedule() {
 function poll() {
   if (!tok) return;
   var ch = cur, seq = loadSeq;
-  api("chat_poll", { p_channel: ch ? ch.id : null, p_after: ch ? lastId : null, p_since: serverNow }).then(function (r) {
+   api("chat_poll", { p_channel: ch ? ch.id : null, p_after: ch ? lastId : null, p_since: serverNow, p_sig: srvSig }).then(function (r) {
     if (!tok) return;
-    fails = 0; $("conn").hidden = true; serverNow = r.now;
+    fails = 0; $("conn").hidden = true; serverNow = r.now; if (r.sig) srvSig = r.sig;
     if (seq === loadSeq && ch && cur && cur.id === ch.id) { (r.messages || []).forEach(addMsg); (r.updated || []).forEach(updMsg); }
     if (r.channels) mergeChans(r.channels);
   }).catch(function (e) {
