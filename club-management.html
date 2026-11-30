@@ -431,6 +431,7 @@ body.bwide .chan.add{margin:0;border-style:dashed}
     <div class="brand"><b>TEDx</b>MSAUniversity<span>Club management</span></div>
     <nav class="links" aria-label="Board pages">
       <a href="/club-management" aria-current="page">Club</a>
+      <a href="/tedxbird">Team chat</a>
     </nav>
     <div class="actions" id="actions" hidden>
       <button class="btn sec sm" id="cmdBtn" type="button" title="Command bar (or press the ` key)" hidden>Commands</button>
@@ -524,6 +525,7 @@ body.bwide .chan.add{margin:0;border-style:dashed}
       <button class="btn warn" id="memDel" type="button">Delete</button>
     <button class="btn sec" id="memTerm" type="button">Terminate</button>
       <button class="btn sec" id="memHide" type="button">Hide</button>
+      <button class="btn sec" id="memPin" type="button" hidden>Reset chat PIN</button>
       <span class="gap"></span>
       <button class="btn sec" id="memCancel" type="button">Cancel</button>
       <button class="btn" id="memSave" type="submit">Save</button>
@@ -1624,6 +1626,7 @@ function applyViewMode() {   // members: read-only. Limited accounts: only the b
   $("memTerm").hidden = !can("terminate");
   $("memHide").hidden = !can("hide");
   $("memWarnAdd").hidden = !can("warn") || !m || !isActive(m);
+  $("memPin").hidden = !can("chat_manage") || !m || !isActive(m);
   $("memCancel").textContent = ro ? "Close" : "Cancel";
 }
 function fillPos(cid, cur) {   // position dropdown in the member window, for the chosen committee
@@ -2901,6 +2904,14 @@ $("memForm").addEventListener("submit", function (ev) {
     $("memErr").textContent = e.message;
   });
 });
+$("memPin").addEventListener("click", function () {
+  var m = memById(editId), b = this; if (!m) return;
+  if (!confirm("Reset " + m.name + "'s chat PIN? They are signed out of the team chat, and next time they sign in with their student ID and the member password to choose a new PIN.")) return;
+  b.disabled = true;
+  rpc("chat_pin_reset", { p: pw, p_member: m.id }).then(function () {
+    $("memDlg").close(); toast("Chat PIN reset for " + m.name + ".");
+  }).catch(merr).then(function () { b.disabled = false; });
+});
 $("memTerm").addEventListener("click", function () {
   var m = memById(editId); if (!m) return;
   if (isActive(m)) { $("termBox").hidden = false; $("termReason").focus(); return; }   // ask for the reason first, nothing is sent until it is written
@@ -2960,7 +2971,8 @@ var PERM_GROUPS = [   // must match club_perm_list() in Supabase
   ["Awards", [["awards_manage", "Create / edit / delete awards"], ["award", "Give"], ["award_revoke", "Revoke"]]],
   ["Events", [["events", "Create / delete events, points"], ["attendance", "Mark attendance"]]],
   ["Warnings", [["warn", "Warn"], ["warn_revoke", "Withdraw / restore"]]],
-  ["Tools", [["command", "Command bar"]]]
+  ["Tools", [["command", "Command bar"]]],
+  ["Team chat", [["chat_manage", "Manage channels, reset PINs (includes the two below)"], ["chat_moderate", "Moderate: delete messages, post announcements"], ["chat_see_all", "Read every channel"]]]
 ];
 var PERM_LABELS = [].concat.apply([], PERM_GROUPS.map(function (g) { return g[1].map(function (x) { return [x[0], g[0] + ": " + x[1]]; }); }));
 var PERM_HR = ["see_hidden", "terminate", "warn", "award"];
