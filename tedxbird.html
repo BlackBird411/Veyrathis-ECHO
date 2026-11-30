@@ -333,7 +333,7 @@ function store(k, v) { try { if (v === null) sessionStorage.removeItem(k); else 
 
 /* ---------- server ----------
    Every call is a database function: chat_member_check, chat_member_login, chat_member_setup, chat_staff_login, chat_me, chat_logout,
-   chat_poll, chat_messages, chat_send, chat_edit, chat_delete, chat_mark_read, chat_mute, chat_unmute, chat_admin_pin_reset.
+   chat_poll, chat_messages, chat_send, chat_edit, chat_delete, chat_mark_read, chat_mute, chat_unmute, chat_mutes_list, chat_my_mute, chat_admin_pin_reset.
    ?demo answers them in the browser instead. */
 function rpc(name, body) {
   var ctl = window.AbortController ? new AbortController() : null;
@@ -412,7 +412,7 @@ function rich(text) {   // links and @mentions, built as elements so nothing is 
 /* ---------- state ---------- */
 var me = null, chans = [], cur = null, msgs = [], nodes = {}, lastId = 0, serverNow = null, stick = true, newCount = 0,
     replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "", srvSig = null,
-    muteMe = null, mutedList = [], mutedSig = "", wasMuted = false, lpAt = 0, lp = null;
+    muteMe = null, mutedList = [], mutedSig = "", mutesSig = "", wasMuted = false, lpAt = 0, lp = null;
 var log = $("log"), box = $("box");
 
 /* ---------- sign in ---------- */
@@ -476,7 +476,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
   $("meSub").textContent = me.kind === "board" ? "Board login" : me.kind === "account" ? "Account" : [me.role && me.role !== "Member" ? me.role : "Member", me.committee].filter(Boolean).join(" · ");
   $("cmLink").hidden = me.kind === "member";
   $("admBtn").hidden = !canManage(); $("mutedBtn").hidden = !canMod();
-  muteMe = null; mutedList = []; mutedSig = ""; wasMuted = false; mutedUI();
+  muteMe = null; mutedList = []; mutedSig = ""; mutesSig = ""; wasMuted = false; mutedUI();
   fails = 0; chanSig = ""; srvSig = null; lastRead = {}; drafts = {};
   var mine = tok;
   return loadChans().then(function () {
@@ -489,7 +489,7 @@ function enter(s) {   // s = { token, me: { kind, name, member_id, role, committ
 function signOut(msg) {
   var t = tok; tok = null; clearTimeout(pollT); loadSeq++;
   if ($("adm").open) $("adm").close(); $("admBody").textContent = ""; A = null; aEd = null; $("admBtn").hidden = true;
-  closeMenu(); if ($("mdlg").open) $("mdlg").close(); $("mBody").textContent = ""; $("mutedBtn").hidden = true; muteMe = null; mutedList = []; mutedSig = ""; wasMuted = false;
+  closeMenu(); if ($("mdlg").open) $("mdlg").close(); $("mBody").textContent = ""; $("mutedBtn").hidden = true; muteMe = null; mutedList = []; mutedSig = ""; mutesSig = ""; wasMuted = false; rtStop();
   if (t && !DEMO) rpc("chat_logout", { p_token: t }).catch(function () {}); else if (t && DEMO) Demo.call("chat_logout", { p_token: t });
   me = null; cur = null; chans = []; msgs = []; nodes = {}; replyTo = null; editing = null; store("tb_tok", null); store("tb_ch", null); document.title = "Team chat · TEDxMSAUniversity";
   $("chans").textContent = ""; log.textContent = ""; box.value = ""; fitBox(); $("rbar").hidden = true; $("jump").hidden = true; $("conn").hidden = true; chanSig = "";   // nothing of this person stays on the page
@@ -507,7 +507,7 @@ function visibleNow() { return !document.hidden && stick; }
 function mergeChans(list) {
   chans = list.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name); });
   if (cur) { var again = chans.filter(function (c) { return c.id === cur.id; })[0]; if (again) cur = again; else { cur = null; if (chans[0]) openChan(chans[0].id); else showNoChan(); } }
-  renderChans();
+  renderChans(); rtSync();
 }
 function unreadOf(c) { return cur && c.id === cur.id && visibleNow() ? 0 : (c.unread || 0); }
 function renderChans() {
@@ -679,10 +679,10 @@ function delMsg(m) {
   api("chat_delete", { p_id: m.id }).then(function (r) { updMsg(r); }).catch(function (e) { if (isSession(e)) signOut("Session expired. Sign in again."); else toast(e.message, true); });
 }
 
-/* ---------- live updates: one small request every few seconds (slower when the tab is hidden) ---------- */
+/* ---------- live updates: the server signals every new message; this check is the safety net (every 3 s, or every 30 s while the signal is live) ---------- */
 function schedule() {
   clearTimeout(pollT); if (!tok) return;
-  pollT = setTimeout(poll, document.hidden ? 15000 : fails ? Math.min(30000, 3000 * Math.pow(2, fails)) : 3000);
+  pollT = setTimeout(poll, fails ? Math.min(30000, 3000 * Math.pow(2, fails)) : rtLive() ? (document.hidden ? 60000 : 30000) : document.hidden ? 15000 : 3000);
 }
 function poll() {
   if (!tok) return;
@@ -701,6 +701,45 @@ function poll() {
 document.addEventListener("visibilitychange", function () { if (!document.hidden && tok) { clearTimeout(pollT); poll(); markRead(); } });
 window.addEventListener("focus", function () { markRead(); });
 
+/* ---------- live signal: the server broadcasts on "tb-<key>" for every new message, and the page then fetches at once ---------- */
+var RT_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js";
+var rt = null, rtSubs = {}, rtTried = false, rtPing = null;
+function rtLive() { var k, n = 0, up = 0; for (k in rtSubs) { n++; if (rtSubs[k].up) up++; } return n > 0 && up === n; }
+function rtStop() {
+  clearTimeout(rtPing); rtSubs = {};
+  if (rt) { try { rt.removeAllChannels(); } catch (e) {} rt = null; }
+}
+function rtHit() {   // a new message somewhere: fetch right away (a burst of messages becomes one fetch)
+  if (!tok) return;
+  clearTimeout(rtPing);
+  rtPing = setTimeout(function () { if (tok) { clearTimeout(pollT); poll(); } }, 250);
+}
+function rtLoad() {
+  if (rtTried || DEMO) return; rtTried = true;
+  var sc = document.createElement("script"); sc.src = RT_JS; sc.async = true;
+  sc.onload = function () { rtSync(); };   // if it never loads, the page simply keeps checking every 3 seconds
+  document.head.appendChild(sc);
+}
+function rtSync() {
+  if (!tok || DEMO) return;
+  if (!rt) {
+    if (!window.supabase || !window.supabase.createClient) { rtLoad(); return; }
+    try { rt = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }); } catch (e) { rt = null; return; }
+  }
+  var want = {}, k;
+  chans.forEach(function (c) { if (c.rt) want[c.rt] = 1; });
+  for (k in rtSubs) if (!want[k]) { try { rt.removeChannel(rtSubs[k].ch); } catch (e) {} delete rtSubs[k]; }   // lost access to that channel
+  Object.keys(want).forEach(function (key) {
+    if (rtSubs[key]) return;
+    var sub = rtSubs[key] = { up: false, ch: null };
+    sub.ch = rt.channel("tb-" + key).on("broadcast", { event: "msg" }, rtHit).subscribe(function (st) {
+      if (rtSubs[key] !== sub) return;
+      sub.up = st === "SUBSCRIBED";
+      if (sub.up) rtHit(); else schedule();   // joined: catch up now; dropped: back to 3-second checks
+    });
+  });
+}
+
 /* ---------- mutes: a muted member can read but not post or edit ---------- */
 var DUR = [[10, "10 minutes"], [60, "1 hour"], [1440, "1 day"], [10080, "7 days"], [null, "Until unmuted"]];
 function when(iso) { return new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
@@ -711,10 +750,31 @@ function refreshLog() {   // rebuild the visible messages so action bars and Mut
   if (!cur || !msgs.length) return;
   var st = log.scrollTop, was = stick; cancelEdit(); renderAll(); log.scrollTop = was ? log.scrollHeight : st;
 }
-function takeMutes(r) {   // the poll tells a member about his own mute, and moderators who is muted
-  var chg = false, now;
-  if (r && Object.prototype.hasOwnProperty.call(r, "mute")) muteMe = r.mute || null;
-  if (r && Array.isArray(r.muted)) { var sig = JSON.stringify(r.muted); if (sig !== mutedSig) { mutedSig = sig; mutedList = r.muted; chg = true; } }
+function ownReason(m) {   // the poll only says that I'm muted and until when; the reason is a separate call
+  api("chat_my_mute", {}).then(function (x) { if (muteMe === m && x && x.reason) { m.reason = x.reason; setComposer(); } }).catch(function () {});
+}
+function loadMuted() {   // names and reasons for the "Muted members" window (moderators)
+  var mine = tok;
+  return api("chat_mutes_list", {}).then(function (l) {
+    if (tok !== mine) return;
+    l = l || []; var sg = JSON.stringify(l); if (sg === mutedSig) return;
+    mutedSig = sg; mutedList = l; mutedUI(); if (cur) refreshLog();
+  }).catch(function (e) {
+    if (tok !== mine) return;
+    if (isSession(e)) { signOut("Session expired. Sign in again."); return; }
+    mutesSig = ""; srvSig = null;   // try again on the next check
+  });
+}
+function takeMutes(r) {   // r.muted = my own mute ("forever", an end time, or null); r.mutes = who is muted, as { member id: end time } (moderators)
+  var chg = false, now, u, was;
+  if (r && Object.prototype.hasOwnProperty.call(r, "muted") && !Array.isArray(r.muted)) {
+    u = r.muted ? { until: r.muted === "forever" ? null : r.muted, reason: "" } : null; was = muteMe;
+    if (!u) muteMe = null; else if (!was || was.until !== u.until) { muteMe = u; ownReason(u); }
+  }
+  if (r && r.mutes && typeof r.mutes === "object" && !Array.isArray(r.mutes)) {
+    var sig = JSON.stringify(r.mutes);
+    if (sig !== mutesSig) { mutesSig = sig; loadMuted(); }
+  }
   now = !!myMute();
   if (now !== wasMuted) { wasMuted = now; chg = true; toast(now ? muteText(muteMe) : "You can post again.", now); }
   if (chg) { mutedUI(); if (cur) { setComposer(); refreshLog(); } }
@@ -1095,8 +1155,9 @@ var Demo = (function () {
     chat_logout: function (a) { delete sess[a.p_token]; return null; },
     chat_poll: function (a) {
       var s = auth(a), out = { now: new Date().toISOString(), channels: chanList(s), messages: [], updated: [] };
-      out.mute = s.kind === "member" ? muteRow(s.p.mid) : null;
-      if (isMod(s)) out.muted = Object.keys(mutes).map(muteRow).filter(Boolean);
+      var mr = s.kind === "member" ? muteRow(s.p.mid) : null;
+      out.muted = mr ? (mr.until || "forever") : null; out.mutes = null;
+      if (isMod(s)) { out.mutes = {}; Object.keys(mutes).forEach(function (k) { var x = muteRow(k); if (x) out.mutes[k] = x.until || "forever"; }); }
       if (a.p_channel) {
         need(s, a.p_channel); var after = a.p_after || 0, since = a.p_since ? Date.parse(a.p_since) : Date.now();
         M.forEach(function (m) { if (m.ch !== a.p_channel) return; if (m.id > after) out.messages.push(fmt(m, s)); else if (m.upd > since) out.updated.push(fmt(m, s)); });
@@ -1136,6 +1197,8 @@ var Demo = (function () {
       var s = auth(a); if (!isMod(s)) throw new Error("You need the chat_moderate permission.");
       delete mutes[a.p_member]; return null;
     },
+    chat_mutes_list: function (a) { var s = auth(a); if (!isMod(s)) throw new Error("Only moderators can see who is muted."); return Object.keys(mutes).map(muteRow).filter(Boolean); },
+    chat_my_mute: function (a) { var s = auth(a), x = s.kind === "member" ? muteRow(s.p.mid) : null; return x ? { until: x.until, reason: x.reason || null } : null; },
     chat_admin_pin_reset: function (a) {
       mgr(auth(a)); var k, p = null; for (k in people) if (people[k].mid === a.p_member) p = people[k];
       if (!p) throw new Error("Member not found."); p.pin = null; return null;
