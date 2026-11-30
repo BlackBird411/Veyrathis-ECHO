@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>TEDxMSAUniversity · Team chat</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--red:#e62b1e;--red-d:#c4200f;--ink:#0a0a0a;--mut:#6b6b6b;--soft:#f5f5f5;--line:#e3e3e3;--line2:#cfcfcf;--redbg:#fdecea;--redln:#f3bdb7;--amber:#7a5200;--amberbg:#fff8e1;--shadow:0 1px 2px rgba(10,10,10,.05),0 6px 18px rgba(10,10,10,.06)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--soft);line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* buttons: same set as club management */
+.btn{display:inline-block;border:1.5px solid var(--ink);background:var(--ink);color:#fff;padding:9px 16px;border-radius:3px;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;text-align:center;transition:background .12s,color .12s,border-color .12s}
+.btn:hover{background:#262626;border-color:#262626}
+.btn.sec{background:#fff;color:var(--ink)}
+.btn.sec:hover{background:var(--soft);border-color:var(--ink)}
+.btn.sm{padding:6px 11px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:default;pointer-events:none}
+.lnk{border:0;background:transparent;color:var(--mut);font-weight:700;font-size:14px;text-decoration:underline;cursor:pointer;padding:8px 0;margin-top:6px}
+.lnk:hover{color:var(--ink)}
+
+/* sign in */
+header.top{background:#fff;border-bottom:1px solid var(--line)}
+header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em;display:flex;align-items:center}
+.brand b{color:var(--red)}
+.brand span{margin-left:14px;padding-left:14px;border-left:1px solid var(--line2);color:var(--mut);font-weight:600;font-size:14px;line-height:1.1;letter-spacing:0}
+.login{max-width:440px;margin:48px auto 80px;padding:32px 30px 26px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
+.login h1{font-size:30px;line-height:1.1;letter-spacing:-.02em;margin:0 0 8px}
+.login .lead{color:var(--mut);margin:0 0 20px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--ink);border-radius:3px;overflow:hidden;margin-bottom:20px}
+.tabs button{border:0;background:#fff;padding:10px 8px;font-weight:700;font-size:14px;cursor:pointer}
+.tabs button+button{border-left:1.5px solid var(--ink)}
+.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
+.login label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+.login input{width:100%;padding:12px 14px;border:1.5px solid var(--ink);border-radius:3px;background:#fff;margin-bottom:14px;font-size:16px}
+.login .btn{width:100%;padding:12px}
+.login .who{margin:0 0 14px;padding:10px 12px;background:var(--soft);border-radius:4px;font-size:14px}
+.err{color:var(--red-d);font-weight:700;font-size:14px;min-height:1.5em;margin:12px 0 0}
+.demo{margin:18px 0 0;padding:10px 12px;border:1.5px dashed var(--line2);border-radius:4px;font-size:13px;color:var(--mut)}
+.demo b{color:var(--ink)}
+
+/* chat layout */
+#app{display:grid;grid-template-columns:280px minmax(0,1fr);height:100vh;height:100dvh;padding-top:env(safe-area-inset-top,0px);background:#fff}
+#side{background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.sbrand{padding:16px 18px;border-bottom:1px solid var(--line);font-weight:800;font-size:18px;letter-spacing:-.01em;line-height:1.2}
+.sbrand b{color:var(--red)}
+.sbrand span{display:block;margin-top:2px;color:var(--mut);font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+#chans{flex:1;overflow:auto;padding:6px 10px 10px}
+.cat{margin:16px 10px 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:800}
+.ch{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:4px;cursor:pointer;font-weight:600;font-size:15px;color:#3d3d3d;margin-bottom:2px;min-height:40px}
+.ch .h{color:var(--mut);font-weight:800}
+.ch .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch:hover{background:var(--soft);color:var(--ink)}
+.ch.unread{color:var(--ink);font-weight:800}
+.ch.on{background:var(--redbg);color:var(--ink);font-weight:800;box-shadow:inset 3px 0 0 var(--red)}
+.ch .u{background:var(--red);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:800;min-width:22px;text-align:center}
+.ro{font-size:11px;font-weight:700;color:var(--mut);border:1px solid var(--line2);border-radius:3px;padding:0 6px;white-space:nowrap}
+.meb{border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px))}
+.meb .row{display:flex;align-items:center;gap:10px}
+.meb .row+.row{margin-top:10px}
+.mei{min-width:0;flex:1}
+.mei b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mei small{display:block;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meb .row.b{flex-wrap:wrap}
+.meb .btn{flex:1 1 100%}
+.av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;letter-spacing:.02em}
+
+#main{display:flex;flex-direction:column;min-width:0;min-height:0}
+#top{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);min-height:62px}
+#top h1{font-size:18px;margin:0;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+#top h1::before{content:"#";color:var(--mut);margin-right:2px}
+#chTopic{color:var(--mut);font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:12px;border-left:1px solid var(--line2)}
+#chTopic:empty{display:none}
+#conn{margin-left:auto;font-size:12px;font-weight:800;color:var(--red-d);background:var(--redbg);border:1px solid var(--redln);border-radius:3px;padding:2px 8px;white-space:nowrap}
+#burger{display:none}
+.logwrap{position:relative;flex:1;min-height:0}
+#log{position:absolute;inset:0;overflow-y:auto;padding:6px 0 16px;overscroll-behavior:contain}
+#jump{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);box-shadow:0 6px 18px rgba(0,0,0,.25);background:var(--red);border-color:var(--red)}
+.empty{color:var(--mut);text-align:center;padding:40px 20px;margin:0}
+.older{display:block;margin:10px auto}
+.day{display:flex;align-items:center;gap:12px;margin:18px 18px 6px;color:var(--mut);font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.day::before,.day::after{content:"";flex:1;height:1px;background:var(--line)}
+.msg{position:relative;display:flex;gap:12px;padding:3px 18px}
+.msg.first{margin-top:14px}
+.msg:hover,.msg.act{background:var(--soft)}
+.msg.mentioned{background:var(--amberbg);box-shadow:inset 3px 0 0 #e0a800}
+.msg.flash{animation:fl 1.6s ease-out}
+@keyframes fl{0%{background:#ffe9a8}100%{background:transparent}}
+.gut{flex:none;width:40px;font-size:11px;color:var(--mut);text-align:center;line-height:24px;visibility:hidden}
+.msg:hover .gut{visibility:visible}
+.bd{min-width:0;flex:1}
+.meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+.meta b{font-weight:800}
+.meta small{color:var(--mut);font-size:12px}
+.tag{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;border-radius:3px;padding:0 6px;border:1px solid;align-self:center}
+.tag.board{color:#fff;background:var(--red);border-color:var(--red)}
+.tag.staff{color:var(--red-d);background:var(--redbg);border-color:var(--redln)}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.txt a{color:var(--red-d)}
+.txt .ed{color:var(--mut);font-size:12px}
+.mention{background:var(--redbg);color:var(--red-d);font-weight:700;border-radius:3px;padding:0 3px}
+.msg.del .txt{color:var(--mut);font-style:italic}
+.quote{display:flex;gap:8px;align-items:baseline;color:var(--mut);font-size:13px;margin:0 0 2px;border-left:3px solid var(--line2);padding-left:8px;cursor:pointer;overflow:hidden;white-space:nowrap}
+.quote b{color:var(--ink)}
+.quote span{overflow:hidden;text-overflow:ellipsis}
+.acts{position:absolute;right:18px;top:-14px;display:none;background:#fff;border:1px solid var(--line2);border-radius:4px;box-shadow:var(--shadow);z-index:2}
+.msg:hover .acts,.msg.act .acts,.msg:focus-within .acts{display:flex}
+.acts button{border:0;background:transparent;padding:6px 11px;font-size:13px;font-weight:700;cursor:pointer}
+.acts button:hover{background:var(--soft)}
+.acts button.d:hover{color:var(--red-d)}
+.edit textarea{width:100%;min-height:64px;padding:9px 12px;border:1.5px solid var(--ink);border-radius:3px;font-size:16px;resize:vertical}
+.erow{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+
+#comp{border-top:1px solid var(--line);padding:10px 18px calc(12px + env(safe-area-inset-bottom,0px))}
+#rbar{display:flex;align-items:center;gap:8px;background:var(--soft);border-left:3px solid var(--red);padding:6px 6px 6px 10px;font-size:13px;margin-bottom:8px;color:var(--mut)}
+#rbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rbar b{color:var(--ink)}
+#rbar button{border:0;background:transparent;font-size:18px;line-height:1;cursor:pointer;padding:4px 9px;color:var(--mut)}
+.crow{display:flex;gap:8px;align-items:flex-end}
+#box{flex:1;resize:none;max-height:160px;min-height:46px;padding:11px 14px;border:1.5px solid var(--ink);border-radius:3px;background:#fff;font-size:16px;line-height:1.4}
+#send{min-height:46px;padding:0 20px}
+#cnt{font-size:12px;color:var(--mut);text-align:right;margin-top:4px}
+#cnt.over{color:var(--red-d);font-weight:700}
+.note{margin:0;padding:12px 14px;background:var(--soft);border-radius:4px;color:var(--mut);font-size:14px;text-align:center}
+#scrim{display:none}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:4px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:60;box-shadow:0 8px 28px rgba(0,0,0,.3)}
+#toast.show{opacity:1}
+#toast.err{background:var(--red)}
+
+@media (max-width:760px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  #side{position:fixed;left:0;top:0;bottom:0;width:min(86vw,320px);z-index:40;transform:translateX(-102%);transition:transform .2s;box-shadow:none;padding-top:env(safe-area-inset-top,0px)}
+  #app.open #side{transform:none;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  #app.open #scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:35}
+  #burger{display:inline-block}
+  #chTopic{display:none}
+  #top{padding:10px 12px}
+  .msg{padding:3px 12px}
+  .day{margin-left:12px;margin-right:12px}
+  #comp{padding-left:12px;padding-right:12px}
+  .acts{right:12px}
+  .login{margin:20px 14px 60px;padding:26px 20px 22px}
+}
+@media (hover:none){   /* touch: the action bar gets its own row under the tapped message instead of covering it */
+  .msg.act{padding-bottom:42px}
+  .msg.act .acts{top:auto;bottom:6px;right:auto;left:66px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top" id="hdr"><div class="in"><div class="brand"><b>TEDx</b>MSAUniversity<span>Team chat</span></div></div></header>
+
+<section class="login" id="login">
+  <h1>Team chat</h1>
+  <p class="lead" id="lead">Sign in to join the conversation.</p>
+  <div class="tabs" role="tablist" aria-label="Sign in as">
+    <button type="button" role="tab" id="tabM" aria-selected="true">Member</button>
+    <button type="button" role="tab" id="tabS" aria-selected="false">Board or account</button>
+  </div>
+
+  <form id="fMember" autocomplete="off" novalidate>
+    <div id="sId">
+      <label for="mId">MSA student ID</label>
+      <input id="mId" inputmode="numeric" maxlength="12" placeholder="e.g. 261234" autocomplete="off">
+      <button class="btn" type="submit" id="mGo">Continue</button>
+    </div>
+    <div id="sPin" hidden>
+      <p class="who" id="pinWho"></p>
+      <label for="mPin">Your PIN</label>
+      <input id="mPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+      <button class="btn" type="submit">Enter chat</button>
+    </div>
+    <div id="sSetup" hidden>
+      <p class="who" id="setWho"></p>
+      <label for="mPw">Member password</label>
+      <input id="mPw" type="password" autocomplete="off">
+      <label for="mNew">Choose a PIN (4 to 8 digits)</label>
+      <input id="mNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+      <label for="mNew2">Repeat the PIN</label>
+      <input id="mNew2" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+      <button class="btn" type="submit">Save PIN and enter</button>
+    </div>
+    <button class="lnk" type="button" id="mBack" hidden>Use a different ID</button>
+    <p class="err" id="mErr" role="alert"></p>
+  </form>
+
+  <form id="fStaff" autocomplete="off" novalidate hidden>
+    <label for="sPw">Password</label>
+    <input id="sPw" type="password" autocomplete="off">
+    <button class="btn" type="submit">Enter chat</button>
+    <p class="err" id="sErr" role="alert"></p>
+  </form>
+  <div class="demo" id="demoNote" hidden>
+    <b>Demo mode.</b> Fake people and fake data, nothing is saved.<br>
+    Member ID <b>100001</b>, PIN <b>1234</b>. ID <b>100002</b> is a first sign-in (member password <b>member</b>).<br>
+    Board password <b>board</b>. Account password <b>mod</b>.
+  </div>
+</section>
+
+<div id="app" hidden>
+  <aside id="side" aria-label="Channels">
+    <div class="sbrand"><div><b>TEDx</b>MSAUniversity</div><span>Team chat</span></div>
+    <nav id="chans" aria-label="Channel list"></nav>
+    <div class="meb">
+      <div class="row"><div id="meav"></div><div class="mei"><b id="meName"></b><small id="meSub"></small></div></div>
+      <div class="row b"><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
+    </div>
+  </aside>
+  <div id="scrim"></div>
+  <section id="main">
+    <div id="top">
+      <button class="btn sec sm" id="burger" type="button" aria-expanded="false">Channels</button>
+      <h1 id="chName"></h1><span class="ro" id="roTag" hidden>view only</span><span id="chTopic"></span>
+      <span id="conn" hidden>Reconnecting…</span>
+    </div>
+    <div class="logwrap">
+      <div id="log" role="log" aria-live="polite" aria-label="Messages"></div>
+      <button class="btn sm" id="jump" type="button" hidden>New messages ↓</button>
+    </div>
+    <div id="comp" hidden>
+      <div id="rbar" hidden><span id="rtxt"></span><button id="rx" type="button" aria-label="Cancel reply">✕</button></div>
+      <div class="crow" id="crow">
+        <textarea id="box" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>
+        <button class="btn" id="send" type="button">Send</button>
+      </div>
+      <div id="cnt" hidden></div>
+      <p class="note" id="ronote" hidden>You can read this channel, but you can't post in it.</p>
+    </div>
+  </section>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+"use strict";
+
+var SB_URL = "https://fdiounclxvaescxfkcnt.supabase.co";
+var SB_KEY = "sb_publishable_pTmK9ZuSQHh915Ke4IAhIA_ib2ip80H";   // public key, same one club management uses
+var DEMO = /[?&]demo(?:=1|&|$)/.test(location.search);           // ?demo = fake people and data, no server needed
+var MAXLEN = 2000;
+
+function $(id) { return document.getElementById(id); }
+function add(e, c) {
+  if (c === null || c === undefined || c === false) return;
+  if (Array.isArray(c)) { c.forEach(function (x) { add(e, x); }); return; }
+  e.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+}
+function el(tag, attrs) {   // text always goes in as text, never as HTML
+  var e = document.createElement(tag), i, k;
+  for (k in (attrs || {})) {
+    if (k === "class") e.className = attrs[k];
+    else if (k === "text") e.textContent = attrs[k];
+    else if (k === "on") { for (var ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); }
+    else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) e.setAttribute(k, attrs[k]);
+  }
+  for (i = 2; i < arguments.length; i++) add(e, arguments[i]);
+  return e;
+}
+var tt;
+function toast(m, err) { var t = $("toast"); t.textContent = m; t.className = "show" + (err ? " err" : ""); clearTimeout(tt); tt = setTimeout(function () { t.className = ""; }, 3800); }
+function store(k, v) { try { if (v === null) sessionStorage.removeItem(k); else if (v !== undefined) sessionStorage.setItem(k, v); else return sessionStorage.getItem(k); } catch (e) {} return null; }
+
+/* ---------- server ----------
+   Every call is a database function: chat_member_check, chat_member_login, chat_member_setup, chat_staff_login, chat_me, chat_logout,
+   chat_poll, chat_messages, chat_send, chat_edit, chat_delete, chat_mark_read. ?demo answers them in the browser instead. */
+function rpc(name, body) {
+  var ctl = window.AbortController ? new AbortController() : null;
+  var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+  return fetch(SB_URL + "/rest/v1/rpc/" + name, {
+    method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined
+  }).then(function (r) {
+    return r.text().then(function (t) {
+      var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+      if (!r.ok) {
+        var msg = (j && (j.message || j.hint)) || "Request failed";
+        if (/could not find the function|schema cache/i.test(msg)) msg = "The chat server isn't set up yet.";
+        throw new Error(msg);
+      }
+      return j;
+    });
+  }).then(function (j) { clearTimeout(timer); return j; }, function (e) {
+    clearTimeout(timer);
+    if (e && (e.name === "AbortError" || e.name === "TypeError")) { var c = new Error("Connection problem. Try again."); c.net = true; throw c; }
+    throw e;
+  });
+}
+var tok = null;
+function api(name, args) {
+  args = args || {};
+  if (tok && !args.p_token && !/login|setup|check/.test(name)) args.p_token = tok;
+  return DEMO ? Demo.call(name, args) : rpc(name, args);
+}
+function isSession(e) { return /^session expired/i.test(e.message || ""); }
+
+/* ---------- small helpers ---------- */
+function hue(n) { var h = 0, i; for (i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) % 360; return h; }
+function initials(n) { var p = String(n).trim().split(/\s+/); return ((p[0] || "?").charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : "")).toUpperCase(); }
+function avatar(name, kind) {
+  return el("div", { class: "av", style: "background:" + (kind === "board" ? "var(--red)" : kind === "account" ? "var(--ink)" : "hsl(" + hue(name) + " 45% 40%)"), text: kind === "board" ? "B" : initials(name) });
+}
+function ts(m) { return new Date(m.created_at).getTime(); }
+function dayKey(m) { return new Date(m.created_at).toDateString(); }
+function dayLabel(iso) {
+  var d = new Date(iso), n = new Date(), y = new Date(Date.now() - 864e5);
+  if (d.toDateString() === n.toDateString()) return "Today";
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+}
+function hhmm(iso) { return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function full(iso) { return new Date(iso).toLocaleString(); }
+function snip(s) { s = String(s || "").replace(/\s+/g, " "); return s.length > 90 ? s.slice(0, 90) + "…" : s; }
+function authorKey(m) { var a = m.author || {}; return a.kind + ":" + (a.member_id || a.name); }
+function canMod() { return !!me && (me.kind === "board" || (me.perms || []).indexOf("chat_moderate") >= 0); }
+function touch() { return window.matchMedia && matchMedia("(hover: none)").matches; }
+function mentionsMe(m) {
+  if (!me || m.mine || m.deleted || !m.body) return false;
+  var b = m.body.toLowerCase(), f = (me.name || "").split(/\s+/)[0].toLowerCase();
+  if (/@everyone(?![\p{L}\p{N}])/u.test(b)) return true;
+  return !!f && new RegExp("@" + f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "u").test(b);
+}
+function rich(text) {   // links and @mentions, built as elements so nothing is ever read as HTML
+  var out = [], re = /(https?:\/\/[^\s]+)|(@[\p{L}\p{N}_-]+)/gu, last = 0, m, u, t;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) {
+      u = m[1]; t = /[.,;:!?)\]]+$/.exec(u);
+      if (t) u = u.slice(0, u.length - t[0].length);
+      out.push(el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: u }));
+      if (t) out.push(t[0]);
+    } else out.push(el("span", { class: "mention", text: m[2] }));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/* ---------- state ---------- */
+var me = null, chans = [], cur = null, msgs = [], nodes = {}, lastId = 0, serverNow = null, stick = true, newCount = 0,
+    replyTo = null, editing = null, pollT = null, fails = 0, sending = false, hasOlder = false, loadSeq = 0, drafts = {}, lastRead = {}, chanSig = "";
+var log = $("log"), box = $("box");
+
+/* ---------- sign in ---------- */
+var tab = "member", mStep = "id", mId = "";
+function setTab(t) {
+  tab = t;
+  $("tabM").setAttribute("aria-selected", String(t === "member")); $("tabS").setAttribute("aria-selected", String(t === "staff"));
+  $("fMember").hidden = t !== "member"; $("fStaff").hidden = t !== "staff";
+  $("lead").textContent = t === "member" ? "Sign in with your MSA student ID." : "Use the board password, or the password of the account the board made for you.";
+  $("mErr").textContent = $("sErr").textContent = "";
+  (t === "member" ? $(mStep === "id" ? "mId" : mStep === "pin" ? "mPin" : "mPw") : $("sPw")).focus();
+}
+function setStep(s, who) {
+  mStep = s; $("sId").hidden = s !== "id"; $("sPin").hidden = s !== "pin"; $("sSetup").hidden = s !== "setup"; $("mBack").hidden = s === "id";
+  $("pinWho").textContent = $("setWho").textContent = who || "";
+  $("mErr").textContent = ""; $("mPin").value = $("mPw").value = $("mNew").value = $("mNew2").value = "";
+  $(s === "id" ? "mId" : s === "pin" ? "mPin" : "mPw").focus();
+}
+$("tabM").addEventListener("click", function () { setTab("member"); });
+$("tabS").addEventListener("click", function () { setTab("staff"); });
+$("mBack").addEventListener("click", function () { setStep("id"); });
+function pinOk(p) { return /^\d{4,8}$/.test(p); }
+function busyBtn(f, on) { Array.prototype.forEach.call(f.querySelectorAll("button[type=submit]"), function (b) { b.disabled = on; }); }
+$("fMember").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  var f = this, err = $("mErr"), p;
+  err.textContent = "";
+  if (mStep === "id") {
+    var id = $("mId").value.replace(/\D/g, "");
+    if (id.length < 4) { err.textContent = "Type your MSA student ID (numbers only)."; return; }
+    busyBtn(f, true);
+    api("chat_member_check", { p_id: id }).then(function (r) {
+      mId = id;
+      setStep(r.status === "setup" ? "setup" : "pin", r.status === "setup" ? "First time here. Use the member password the board gave you to set a PIN." : "Welcome back. Enter your PIN.");
+    }).catch(function (e) { err.textContent = e.message; }).then(function () { busyBtn(f, false); });
+  } else if (mStep === "pin") {
+    p = $("mPin").value; if (!pinOk(p)) { err.textContent = "Your PIN is 4 to 8 digits."; return; }
+    busyBtn(f, true);
+    api("chat_member_login", { p_id: mId, p_pin: p }).then(enter).catch(function (e) { err.textContent = e.message; $("mPin").value = ""; }).then(function () { busyBtn(f, false); });
+  } else {
+    var pw = $("mPw").value, n1 = $("mNew").value, n2 = $("mNew2").value;
+    if (!pw) { err.textContent = "Enter the member password."; return; }
+    if (!pinOk(n1)) { err.textContent = "Choose a PIN of 4 to 8 digits."; return; }
+    if (n1 !== n2) { err.textContent = "The two PINs don't match."; return; }
+    busyBtn(f, true);
+    api("chat_member_setup", { p_id: mId, p_member_password: pw, p_pin: n1 }).then(enter).catch(function (e) { err.textContent = e.message; }).then(function () { busyBtn(f, false); });
+  }
+});
+$("fStaff").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  var f = this, v = $("sPw").value; if (!v) { $("sErr").textContent = "Enter the password."; return; }
+  busyBtn(f, true); $("sErr").textContent = "";
+  api("chat_staff_login", { p_password: v }).then(enter).catch(function (e) { $("sErr").textContent = e.message; $("sPw").value = ""; }).then(function () { busyBtn(f, false); });
+});
+
+function enter(s) {   // s = { token, me: { kind, name, member_id, role, committee, perms } }
+  tok = s.token; me = s.me; store("tb_tok", tok);
+  $("login").hidden = $("hdr").hidden = true; $("app").hidden = false;
+  $("meav").textContent = ""; $("meav").appendChild(avatar(me.name, me.kind));
+  $("meName").textContent = me.name;
+  $("meSub").textContent = me.kind === "board" ? "Board login" : me.kind === "account" ? "Account" : [me.role && me.role !== "Member" ? me.role : "Member", me.committee].filter(Boolean).join(" · ");
+  $("cmLink").hidden = me.kind === "member";
+  fails = 0; chanSig = ""; lastRead = {}; drafts = {};
+  var mine = tok;
+  return loadChans().then(function () {
+    if (tok !== mine) return;   // signed out while this was loading
+    var want = store("tb_ch"), c = chans.filter(function (x) { return x.id === want; })[0] || chans[0];
+    if (c) openChan(c.id); else showNoChan();
+    schedule();
+  }).catch(function (e) { if (tok !== mine) return; if (isSession(e)) signOut("Session expired. Sign in again."); else toast(e.message, true); });
+}
+function signOut(msg) {
+  var t = tok; tok = null; clearTimeout(pollT); loadSeq++;
+  if (t && !DEMO) rpc("chat_logout", { p_token: t }).catch(function () {}); else if (t && DEMO) Demo.call("chat_logout", { p_token: t });
+  me = null; cur = null; chans = []; msgs = []; nodes = {}; replyTo = null; editing = null; store("tb_tok", null); store("tb_ch", null); document.title = "Team chat · TEDxMSAUniversity";
+  $("chans").textContent = ""; log.textContent = ""; box.value = ""; fitBox(); $("rbar").hidden = true; $("jump").hidden = true; $("conn").hidden = true; chanSig = "";   // nothing of this person stays on the page
+  $("app").classList.remove("open"); $("app").hidden = true; $("login").hidden = $("hdr").hidden = false;
+  $("sPw").value = ""; $("mId").value = ""; setStep("id"); setTab("member");
+  if (msg) $("mErr").textContent = msg;
+}
+$("out").addEventListener("click", function () { signOut(); });
+
+/* ---------- channels ---------- */
+function loadChans() {
+  return api("chat_poll", { p_channel: null, p_after: null, p_since: null }).then(function (r) { serverNow = r.now; mergeChans(r.channels || []); });
+}
+function visibleNow() { return !document.hidden && stick; }
+function mergeChans(list) {
+  chans = list.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name); });
+  if (cur) { var again = chans.filter(function (c) { return c.id === cur.id; })[0]; if (again) cur = again; else { cur = null; if (chans[0]) openChan(chans[0].id); else showNoChan(); } }
+  renderChans();
+}
+function unreadOf(c) { return cur && c.id === cur.id && visibleNow() ? 0 : (c.unread || 0); }
+function renderChans() {
+  var sig = chans.map(function (c) { return [c.id, c.name, c.category, c.can_write, unreadOf(c), cur && cur.id === c.id].join("|"); }).join(";");
+  var total = chans.reduce(function (n, c) { return n + unreadOf(c); }, 0);
+  document.title = (total ? "(" + total + ") " : "") + "Team chat · TEDxMSAUniversity";
+  if (sig === chanSig) return;
+  chanSig = sig;
+  var host = $("chans"), cat = null; host.textContent = "";
+  chans.forEach(function (c) {
+    if ((c.category || "") !== cat) { cat = c.category || ""; if (cat) host.appendChild(el("div", { class: "cat", text: cat })); }
+    var u = unreadOf(c);
+    host.appendChild(el("button", { class: "ch" + (u ? " unread" : "") + (cur && cur.id === c.id ? " on" : ""), type: "button", "aria-current": cur && cur.id === c.id ? "true" : null, on: { click: function () { openChan(c.id); } } },
+      el("span", { class: "h", text: "#" }), el("span", { class: "n", text: c.name }),
+      u ? el("span", { class: "u", "aria-label": u + " unread", text: u > 99 ? "99+" : String(u) }) : null));
+  });
+  if (!chans.length) host.appendChild(el("p", { class: "empty", text: "No channels yet." }));
+}
+function showNoChan() {
+  cur = null; msgs = []; nodes = {}; log.textContent = ""; $("chName").textContent = "chat"; $("chTopic").textContent = ""; $("comp").hidden = true;
+  log.appendChild(el("p", { class: "empty", text: "You don't have access to any channels yet. Ask the board." }));
+}
+
+/* ---------- messages ---------- */
+function openChan(id) {
+  var c = chans.filter(function (x) { return x.id === id; })[0]; if (!c || !tok) return;
+  if (cur) drafts[cur.id] = box.value;
+  cancelEdit(); clearReply();
+  cur = c; msgs = []; nodes = {}; lastId = 0; newCount = 0; stick = true; hasOlder = false; store("tb_ch", c.id);
+  $("chName").textContent = c.name; $("chTopic").textContent = c.topic || "";
+  box.value = drafts[c.id] || ""; fitBox(); setComposer();
+  $("jump").hidden = true; $("app").classList.remove("open"); $("burger").setAttribute("aria-expanded", "false");
+  log.textContent = ""; log.appendChild(el("p", { class: "empty", text: "Loading…" }));
+  chanSig = ""; renderChans();
+  var seq = ++loadSeq;
+  api("chat_messages", { p_channel: c.id, p_before: null, p_limit: 50 }).then(function (r) {
+    if (seq !== loadSeq) return;
+    msgs = r.messages || []; hasOlder = !!r.has_more; lastId = msgs.length ? msgs[msgs.length - 1].id : 0;
+    renderAll(); log.scrollTop = log.scrollHeight; markRead();
+  }).catch(function (e) { if (seq !== loadSeq) return; if (isSession(e)) signOut("Session expired. Sign in again."); else { log.textContent = ""; log.appendChild(el("p", { class: "empty", text: e.message })); } });
+}
+function setComposer() {
+  var w = !!cur && cur.can_write;
+  $("roTag").hidden = !cur || w; $("comp").hidden = !cur; $("crow").hidden = !w; $("ronote").hidden = w || !cur; $("rbar").hidden = !w || !replyTo;
+  if (cur && w) box.placeholder = "Message #" + cur.name;
+}
+function renderAll() {
+  log.setAttribute("aria-live", "off");
+  log.textContent = ""; nodes = {};
+  if (hasOlder) log.appendChild(el("button", { class: "btn sec sm older", type: "button", text: "Load earlier messages", on: { click: loadOlder } }));
+  var prev = null;
+  msgs.forEach(function (m) { appendNode(m, prev); prev = m; });
+  if (!msgs.length) log.appendChild(el("p", { class: "empty", text: "No messages yet. Say hello." }));
+  setTimeout(function () { log.setAttribute("aria-live", "polite"); }, 0);
+}
+function appendNode(m, prev) {
+  var e = log.querySelector(".empty"); if (e) e.remove();
+  var newDay = !prev || dayKey(prev) !== dayKey(m);
+  if (newDay) log.appendChild(el("div", { class: "day", text: dayLabel(m.created_at) }));
+  m._grp = !!prev && !newDay && authorKey(prev) === authorKey(m) && ts(m) - ts(prev) < 300000 && !m.reply_to;
+  var n = msgEl(m); nodes[m.id] = n; log.appendChild(n);
+}
+function msgEl(m) {
+  var a = m.author || {}, mine = !!m.mine, ok = !m.deleted;
+  var canRep = ok && cur && cur.can_write, canEd = ok && mine, canDel = ok && (mine || canMod());
+  var acts = (canRep || canEd || canDel) ? el("div", { class: "acts" },
+    canRep ? el("button", { type: "button", text: "Reply", on: { click: function (e) { e.stopPropagation(); setReply(m); } } }) : null,
+    canEd ? el("button", { type: "button", text: "Edit", on: { click: function (e) { e.stopPropagation(); startEdit(m); } } }) : null,
+    canDel ? el("button", { type: "button", class: "d", text: "Delete", on: { click: function (e) { e.stopPropagation(); delMsg(m); } } }) : null) : null;
+  var sub = [a.role && a.role !== "Member" ? a.role : "", a.committee].filter(Boolean).join(" · ");
+  var head = m._grp ? null : el("div", { class: "meta" }, el("b", { text: a.name || "Unknown" }),
+    a.kind === "board" ? (a.name === "Board" ? null : el("span", { class: "tag board", text: "Board" })) : a.kind === "account" ? el("span", { class: "tag staff", text: "Staff" }) : null,
+    sub ? el("small", { text: sub }) : null, el("small", { title: full(m.created_at), text: hhmm(m.created_at) }));
+  var q = m.reply_to ? el("div", { class: "quote", title: "Go to the message", on: { click: function () { jumpTo(m.reply_to.id); } } },
+    el("b", { text: m.reply_to.name || "Unknown" }), el("span", { text: m.reply_to.deleted ? "Message deleted" : snip(m.reply_to.body) })) : null;
+  var txt = ok ? el("div", { class: "txt" }, rich(m.body || ""), m.edited_at ? el("small", { class: "ed", text: " (edited)" }) : null) : el("div", { class: "txt", text: "Message deleted" });
+  var row = el("div", { class: "msg" + (m._grp ? "" : " first") + (ok ? "" : " del") + (mentionsMe(m) ? " mentioned" : ""), "data-id": m.id },
+    m._grp ? el("div", { class: "gut", title: full(m.created_at), text: hhmm(m.created_at) }) : avatar(a.name || "?", a.kind),
+    el("div", { class: "bd" }, head, q, txt), acts);
+  row.addEventListener("click", function (e) {
+    if (!touch() || e.target.closest("a,button,textarea")) return;
+    var on = row.classList.contains("act");
+    Array.prototype.forEach.call(log.querySelectorAll(".msg.act"), function (x) { x.classList.remove("act"); });
+    if (!on) row.classList.add("act");
+  });
+  return row;
+}
+function addMsg(m) {
+  if (nodes[m.id]) return;
+  var prev = msgs[msgs.length - 1] || null;
+  msgs.push(m); lastId = Math.max(lastId, m.id);
+  appendNode(m, prev);
+  if (m.mine || stick) { log.scrollTop = log.scrollHeight; markRead(); }
+  else { newCount++; $("jump").textContent = newCount + " new message" + (newCount === 1 ? "" : "s") + " ↓"; $("jump").hidden = false; }
+}
+function updMsg(m) {
+  var i, old = nodes[m.id]; if (!old) return;
+  for (i = 0; i < msgs.length; i++) if (msgs[i].id === m.id) { m._grp = msgs[i]._grp; msgs[i] = m; break; }
+  if (editing && editing.id === m.id) editing = null;
+  var n = msgEl(m); old.replaceWith(n); nodes[m.id] = n;
+}
+function loadOlder() {
+  if (!cur || !msgs.length) return;
+  var seq = loadSeq, h = log.scrollHeight, c = cur;
+  api("chat_messages", { p_channel: c.id, p_before: msgs[0].id, p_limit: 50 }).then(function (r) {
+    if (seq !== loadSeq) return;
+    msgs = (r.messages || []).concat(msgs); hasOlder = !!r.has_more; renderAll(); log.scrollTop = log.scrollHeight - h;
+  }).catch(function (e) { toast(e.message, true); });
+}
+function jumpTo(id) {
+  var n = nodes[id]; if (!n) { toast("That message is further back. Load earlier messages first."); return; }
+  n.scrollIntoView({ block: "center" }); n.classList.remove("flash"); void n.offsetWidth; n.classList.add("flash");
+}
+log.addEventListener("scroll", function () {
+  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (stick) { newCount = 0; $("jump").hidden = true; markRead(); }
+});
+$("jump").addEventListener("click", function () { log.scrollTop = log.scrollHeight; });
+function markRead() {
+  if (!cur || !lastId || document.hidden || !stick || (lastRead[cur.id] || 0) >= lastId) return;
+  var id = cur.id, up = lastId; lastRead[id] = up; chanSig = ""; renderChans();
+  api("chat_mark_read", { p_channel: id, p_upto: up }).catch(function () { lastRead[id] = 0; });
+}
+
+/* ---------- send, reply, edit, delete ---------- */
+function fitBox() { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 160) + "px"; }
+box.addEventListener("input", function () {
+  fitBox(); var n = box.value.length;
+  $("cnt").hidden = n < MAXLEN - 300; $("cnt").textContent = n + " / " + MAXLEN; $("cnt").className = n > MAXLEN ? "over" : "";
+});
+box.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey && !(window.matchMedia && matchMedia("(pointer: coarse)").matches)) { e.preventDefault(); send(); }
+  else if (e.key === "Escape") clearReply();
+});
+$("send").addEventListener("click", send);
+function send() {
+  if (!cur || !cur.can_write || sending) return;
+  var body = box.value.trim(); if (!body) return;
+  if (body.length > MAXLEN) { toast("Messages can be up to " + MAXLEN + " characters.", true); return; }
+  var ch = cur; sending = true; $("send").disabled = true;
+  api("chat_send", { p_channel: ch.id, p_body: body, p_reply_to: replyTo ? replyTo.id : null }).then(function (m) {
+    drafts[ch.id] = ""; if (cur && cur.id === ch.id) { box.value = ""; fitBox(); $("cnt").hidden = true; clearReply(); stick = true; addMsg(m); }
+  }).catch(function (e) { if (isSession(e)) signOut("Session expired. Sign in again."); else toast(e.message, true); })
+    .then(function () { sending = false; $("send").disabled = false; if (!touch()) box.focus(); });
+}
+function setReply(m) { replyTo = m; $("rtxt").textContent = ""; $("rtxt").appendChild(document.createTextNode("Replying to ")); $("rtxt").appendChild(el("b", { text: (m.author || {}).name || "Unknown" })); $("rtxt").appendChild(document.createTextNode(": " + snip(m.body))); $("rbar").hidden = false; box.focus(); }
+function clearReply() { replyTo = null; $("rbar").hidden = true; }
+$("rx").addEventListener("click", clearReply);
+function cancelEdit() { if (editing) { if (editing.box.parentNode) editing.box.remove(); editing.txt.hidden = false; editing = null; } }
+function startEdit(m) {
+  cancelEdit();
+  var n = nodes[m.id]; if (!n) return;
+  var txt = n.querySelector(".txt"), ta = el("textarea", { maxlength: String(MAXLEN), "aria-label": "Edit message" }), wrap;
+  function save() {
+    var b = ta.value.trim(); if (!b) { toast("A message can't be empty. Use Delete instead.", true); return; }
+    if (b === m.body) { cancelEdit(); return; }
+    api("chat_edit", { p_id: m.id, p_body: b }).then(function (r) { updMsg(r); }).catch(function (e) { if (isSession(e)) signOut("Session expired. Sign in again."); else toast(e.message, true); });
+  }
+  ta.value = m.body;
+  ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); } else if (e.key === "Escape") cancelEdit(); });
+  wrap = el("div", { class: "edit" }, ta, el("div", { class: "erow" }, el("button", { class: "btn sec sm", type: "button", text: "Cancel", on: { click: cancelEdit } }), el("button", { class: "btn sm", type: "button", text: "Save", on: { click: save } })));
+  txt.hidden = true; txt.parentNode.insertBefore(wrap, txt.nextSibling); editing = { id: m.id, box: wrap, txt: txt }; ta.focus();
+}
+function delMsg(m) {
+  if (!confirm(m.mine ? "Delete this message?" : "Delete this message as a moderator? Everyone will see it was deleted.")) return;
+  api("chat_delete", { p_id: m.id }).then(function (r) { updMsg(r); }).catch(function (e) { if (isSession(e)) signOut("Session expired. Sign in again."); else toast(e.message, true); });
+}
+
+/* ---------- live updates: one small request every few seconds (slower when the tab is hidden) ---------- */
+function schedule() {
+  clearTimeout(pollT); if (!tok) return;
+  pollT = setTimeout(poll, document.hidden ? 15000 : fails ? Math.min(30000, 3000 * Math.pow(2, fails)) : 3000);
+}
+function poll() {
+  if (!tok) return;
+  var ch = cur, seq = loadSeq;
+  api("chat_poll", { p_channel: ch ? ch.id : null, p_after: ch ? lastId : null, p_since: serverNow }).then(function (r) {
+    if (!tok) return;
+    fails = 0; $("conn").hidden = true; serverNow = r.now;
+    if (seq === loadSeq && ch && cur && cur.id === ch.id) { (r.messages || []).forEach(addMsg); (r.updated || []).forEach(updMsg); }
+    if (r.channels) mergeChans(r.channels);
+  }).catch(function (e) {
+    if (!tok) return;
+    if (isSession(e)) return signOut("Session expired. Sign in again.");
+    fails++; if (fails >= 2) $("conn").hidden = false;
+  }).then(schedule);
+}
+document.addEventListener("visibilitychange", function () { if (!document.hidden && tok) { clearTimeout(pollT); poll(); markRead(); } });
+window.addEventListener("focus", function () { markRead(); });
+
+/* ---------- drawer (phones) ---------- */
+function drawer(on) { $("app").classList.toggle("open", on); $("burger").setAttribute("aria-expanded", String(on)); }
+$("burger").addEventListener("click", function () { drawer(!$("app").classList.contains("open")); });
+$("scrim").addEventListener("click", function () { drawer(false); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") { drawer(false); cancelEdit(); } });
+
+/* ---------- demo: the same functions, answered here with fake people ---------- */
+var Demo = (function () {
+  var seq = 0, sess = {}, reads = {}, rnd = 0;
+  var people = {
+    "100001": { name: "Mariam Demo", com: "Marketing", role: "Member", pin: "1234", mid: "m1", tier: 9 },
+    "100002": { name: "Karim Demo", com: "Logistics", role: "Head of Logistics", pin: null, mid: "m2", tier: 3 },
+    "100003": { name: "Nour Demo", com: "Marketing", role: "Vice Head of Marketing", pin: "1111", mid: "m3", tier: 4 }
+  };
+  var staff = {
+    board: { kind: "board", name: "Board", perms: ["chat_manage", "chat_moderate", "chat_see_all"] },
+    mod: { kind: "account", name: "Moderator", perms: ["chat_moderate"] }
+  };
+  var chs = [
+    { id: "c1", name: "general", topic: "Everyone in the club", category: "Club", kind: "text", sort: 1, rule: "all" },
+    { id: "c2", name: "announcements", topic: "Official updates. Only staff can post.", category: "Club", kind: "announce", sort: 2, rule: "all" },
+    { id: "c3", name: "board", topic: "Board, curators and heads", category: "Leadership", kind: "text", sort: 3, rule: "board" },
+    { id: "c4", name: "marketing", topic: "Marketing committee", category: "Committees", kind: "text", sort: 4, rule: "Marketing" },
+    { id: "c5", name: "logistics", topic: "Logistics committee", category: "Committees", kind: "text", sort: 5, rule: "Logistics" }
+  ];
+  var bots = [["Lina Demo", "Marketing"], ["Omar Demo", "Logistics"], ["Sara Demo", "Marketing"], ["Youssef Demo", "Logistics"]];
+  var lines = ["Anyone free to help with the posters tomorrow?", "Sent the updated schedule to the group.", "@Mariam can you check the caption before we post?", "Running 10 minutes late, start without me.", "Great work today everyone.", "Does anyone have the sponsor list?"];
+  var M = [];
+  function ago(min) { return Date.now() - min * 60000; }
+  function push(ch, a, body, when, replyId) { var m = { id: ++seq, ch: ch, a: a, body: body, created: when || Date.now(), edited: null, deleted: false, upd: when || Date.now(), reply: replyId || null }; M.push(m); return m; }
+  var K = { kind: "member", name: "Karim Demo", member_id: "m2", role: "Head of Logistics", committee: "Logistics" };
+  var N = { kind: "member", name: "Nour Demo", member_id: "m3", role: "Vice Head of Marketing", committee: "Marketing" };
+  var B = { kind: "board", name: "Board" };
+  var first = push("c1", K, "Welcome to the new team chat. This is a demo with fake people and fake data.", ago(26 * 60));
+  push("c1", N, "Meeting at 4 in the club room today?", ago(185));
+  push("c1", K, "Yes, bring the sponsor list. @Mariam can you share the poster draft?", ago(182), M[M.length - 1].id);
+  push("c2", B, "Rehearsal schedule is final. Check your committee channel.", ago(20 * 60));
+  push("c2", B, "Reminder: attendance is marked at the door.", ago(300));
+  push("c3", K, "Budget review on Thursday, please read the sheet first.", ago(240));
+  push("c4", N, "New poster draft is in the shared folder.", ago(90));
+  push("c4", N, "Please comment before Friday.", ago(88));
+  push("c5", K, "Van is booked for the setup day.", ago(130));
+  function auth(a) { var s = sess[a.p_token]; if (!s) throw new Error("Session expired, sign in again."); return s; }
+  function acc(s, c) {   // read and write for one person in one channel
+    if (s.kind === "board") return { r: true, w: true };
+    if (s.kind === "account") { var all = s.perms.indexOf("chat_see_all") >= 0; if (c.rule !== "all" && !all) return { r: false, w: false }; return { r: true, w: c.kind !== "announce" || s.perms.indexOf("chat_moderate") >= 0 }; }
+    var p = s.p, ok = c.rule === "all" || (c.rule === "board" && p.tier <= 4) || c.rule === p.com;
+    return { r: ok, w: ok && c.kind !== "announce" };
+  }
+  function key(s) { return s.kind === "member" ? "m:" + s.p.mid : "s:" + s.kind; }
+  function me(s) { return s.kind === "member" ? { kind: "member", name: s.p.name, member_id: s.p.mid, role: s.p.role, committee: s.p.com, perms: [] } : { kind: s.kind, name: s.name, perms: s.perms }; }
+  function mkSession(s) { var t = "demo" + (++rnd) + Math.random().toString(36).slice(2); sess[t] = s; return { token: t, me: me(s) }; }
+  function fmt(m, s) {
+    var ref = m.reply ? M.filter(function (x) { return x.id === m.reply; })[0] : null;
+    return { id: m.id, channel_id: m.ch, author: m.a, body: m.deleted ? null : m.body, deleted: m.deleted, created_at: new Date(m.created).toISOString(), edited_at: m.edited ? new Date(m.edited).toISOString() : null,
+      mine: !!s && ((m.a.kind === "member" && s.kind === "member" && m.a.member_id === s.p.mid) || (m.a.kind !== "member" && m.a.kind === s.kind && (s.kind === "board" || m.a.name === s.name))),
+      reply_to: ref ? { id: ref.id, name: ref.a.name, body: ref.deleted ? null : ref.body, deleted: ref.deleted } : null };
+  }
+  function chanList(s) {
+    var rd = reads[key(s)] || {};
+    return chs.filter(function (c) { return acc(s, c).r; }).map(function (c) {
+      var u = M.filter(function (m) { return m.ch === c.id && !m.deleted && m.id > (rd[c.id] || 0) && !fmt(m, s).mine; }).length;
+      return { id: c.id, name: c.name, topic: c.topic, category: c.category, kind: c.kind, sort: c.sort, can_write: acc(s, c).w, unread: u };
+    });
+  }
+  function need(s, id, w) { var c = chs.filter(function (x) { return x.id === id; })[0]; if (!c || !acc(s, c).r) throw new Error("You don't have access to that channel."); if (w && !acc(s, c).w) throw new Error("You can't post in this channel."); return c; }
+  var H = {
+    chat_member_check: function (a) { var p = people[a.p_id]; if (!p) throw new Error("No active member with that ID. Ask the board to add it."); return { status: p.pin ? "pin" : "setup" }; },
+    chat_member_login: function (a) { var p = people[a.p_id]; if (!p || p.pin !== a.p_pin) throw new Error("Wrong ID or PIN."); return mkSession({ kind: "member", p: p }); },
+    chat_member_setup: function (a) { var p = people[a.p_id]; if (!p || p.pin) throw new Error("This ID already has a PIN."); if (a.p_member_password !== "member") throw new Error("Wrong member password."); p.pin = a.p_pin; return mkSession({ kind: "member", p: p }); },
+    chat_staff_login: function (a) { var s = staff[a.p_password]; if (!s) throw new Error("Wrong password."); return mkSession(s); },
+    chat_me: function (a) { return { token: a.p_token, me: me(auth(a)) }; },
+    chat_logout: function (a) { delete sess[a.p_token]; return null; },
+    chat_poll: function (a) {
+      var s = auth(a), out = { now: new Date().toISOString(), channels: chanList(s), messages: [], updated: [] };
+      if (a.p_channel) {
+        need(s, a.p_channel); var after = a.p_after || 0, since = a.p_since ? Date.parse(a.p_since) : Date.now();
+        M.forEach(function (m) { if (m.ch !== a.p_channel) return; if (m.id > after) out.messages.push(fmt(m, s)); else if (m.upd > since) out.updated.push(fmt(m, s)); });
+      }
+      return out;
+    },
+    chat_messages: function (a) {
+      var s = auth(a); need(s, a.p_channel);
+      var l = M.filter(function (m) { return m.ch === a.p_channel && (!a.p_before || m.id < a.p_before); }), n = a.p_limit || 50;
+      return { messages: l.slice(-n).map(function (m) { return fmt(m, s); }), has_more: l.length > n };
+    },
+    chat_send: function (a) {
+      var s = auth(a); need(s, a.p_channel, true); var b = String(a.p_body || "").trim();
+      if (!b) throw new Error("Write something first."); if (b.length > MAXLEN) throw new Error("Message too long.");
+      return fmt(push(a.p_channel, s.kind === "member" ? { kind: "member", name: s.p.name, member_id: s.p.mid, role: s.p.role, committee: s.p.com } : { kind: s.kind, name: s.name }, b, null, a.p_reply_to), s);
+    },
+    chat_edit: function (a) {
+      var s = auth(a), m = M.filter(function (x) { return x.id === a.p_id; })[0]; if (!m || m.deleted || !fmt(m, s).mine) throw new Error("You can only edit your own messages.");
+      m.body = String(a.p_body).trim(); m.edited = m.upd = Date.now(); return fmt(m, s);
+    },
+    chat_delete: function (a) {
+      var s = auth(a), m = M.filter(function (x) { return x.id === a.p_id; })[0]; if (!m) throw new Error("Message not found.");
+      if (!fmt(m, s).mine && !(s.kind === "board" || (s.perms && s.perms.indexOf("chat_moderate") >= 0))) throw new Error("You can't delete that message.");
+      m.deleted = true; m.upd = Date.now(); return fmt(m, s);
+    },
+    chat_mark_read: function (a) { var s = auth(a), k = key(s); reads[k] = reads[k] || {}; reads[k][a.p_channel] = Math.max(reads[k][a.p_channel] || 0, a.p_upto || 0); return null; }
+  };
+  var timer = null;
+  function chatter() {   // somebody else posts every so often, so unread badges and live updates can be seen
+    var c = chs[Math.floor(Math.random() * chs.length)], b = bots[Math.floor(Math.random() * bots.length)];
+    push(c.id, { kind: "member", name: b[0], member_id: "bot-" + b[0], role: "Member", committee: b[1] }, lines[Math.floor(Math.random() * lines.length)]);
+  }
+  return {
+    call: function (name, args) {
+      if (!timer) timer = setInterval(chatter, 22000);
+      return new Promise(function (res, rej) {
+        setTimeout(function () { try { res(JSON.parse(JSON.stringify(H[name](args)))); } catch (e) { rej(e); } }, 80 + Math.random() * 140);
+      });
+    }
+  };
+})();
+
+/* ---------- start ---------- */
+if (DEMO) $("demoNote").hidden = false;
+setTab("member");
+var saved = store("tb_tok");
+if (saved) {
+  tok = saved; $("login").hidden = $("hdr").hidden = true;
+  api("chat_me", {}).then(enter).catch(function () { tok = null; store("tb_tok", null); $("login").hidden = $("hdr").hidden = false; });
+}
+})();
+</script>
+</body>
+</html>
