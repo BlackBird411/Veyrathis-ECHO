@@ -213,9 +213,11 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/dark-chat.css">
 </head>
 <body>
-<header class="top" id="hdr"><div class="in"><div class="brand"><b>TEDx</b>MSAUniversity<span>Team chat</span></div></div></header>
+<header class="top" id="hdr"><div class="in"><div class="brand"><b>TEDx</b>MSAUniversity<span>Team chat</span></div><span data-theme-slot></span></div></header>
 
 <section class="login" id="login">
   <h1>Team chat</h1>
@@ -270,7 +272,7 @@ header.top .in{max-width:1100px;margin:0 auto;padding:14px 20px}
     <nav id="chans" aria-label="Channel list"></nav>
     <div class="meb">
       <div class="row"><div id="meav"></div><div class="mei"><b id="meName"></b><small id="meSub"></small></div></div>
-      <div class="row b"><button class="btn sec sm" id="mutedBtn" type="button" hidden>Muted members</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
+     <div class="row b"><span data-theme-slot></span><button class="btn sec sm" id="mutedBtn" type="button" hidden>Muted members</button><a class="btn sec sm" id="cmLink" href="/club-management" hidden>Club management</a><button class="btn sec sm" id="out" type="button">Sign out</button></div>
     </div>
   </aside>
   <div id="scrim"></div>
