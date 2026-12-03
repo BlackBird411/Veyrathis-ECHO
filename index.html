@@ -785,6 +785,8 @@ html:has(#lb[open]){overflow:hidden}
     
   </style>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/dark-home.css">
 </head>
 <body>
 <div id="app"><div id="sk" aria-busy="true" aria-label="Loading">
@@ -1450,12 +1452,14 @@ function nav() {
       editing ? [h("span", { class: "tag" }, "Editing"),
                  h("a", { class: "btn sm line", href: "/analytics.html", target: "_blank", rel: "noopener" }, "Analytics")]
               : h("button", { class: "btn sm loginbtn", type: "button", on: { click: openLogin } }, "Board login"),
+      window.TedxTheme ? TedxTheme.picker() : null,
       h("button", { class: "burger", type: "button", "aria-label": "Menu", on: { click: function () { nv.classList.toggle("open"); } } }, h("span", null), h("span", null), h("span", null)))),
     h("div", { class: "menu" },
       l.map(function (x) {
         return h("a", { href: "#" + x[0], on: { click: function () { nv.classList.remove("open"); if (x[0] === "announcements" && !editing) markAnnRead(); } } }, x[1]);
       }),
-      editing ? null : h("a", { href: "#", on: { click: function (e) { e.preventDefault(); nv.classList.remove("open"); openLogin(); } } }, "Board login")));
+      editing ? null : h("a", { href: "#", on: { click: function (e) { e.preventDefault(); nv.classList.remove("open"); openLogin(); } } }, "Board login"),
+      window.TedxTheme ? TedxTheme.picker() : null));
   return nv;
 }
 
