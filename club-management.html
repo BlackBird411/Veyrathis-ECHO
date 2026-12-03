@@ -424,6 +424,8 @@ body.bwide .chan.add{margin:0;border-style:dashed}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/dark-club.css">
 </head>
 <body>
 <header>
@@ -433,6 +435,7 @@ body.bwide .chan.add{margin:0;border-style:dashed}
       <a href="/club-management" aria-current="page">Club</a>
       <a href="/tedxbird">Team chat</a>
     </nav>
+    <span data-theme-slot></span>
     <div class="actions" id="actions" hidden>
       <button class="btn sec sm" id="cmdBtn" type="button" title="Command bar (or press the ` key)" hidden>Commands</button>
       <select id="hlSel" aria-label="Highlight attendees" hidden></select>
