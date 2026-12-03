@@ -3207,6 +3207,7 @@ document.getElementById("pw").addEventListener("keydown", function (e) { if (e.k
 /* ---------- load ---------- */
 function init(d) {
   state.site = merge(clone(DEFAULTS), d.site || {});
+  state.site.sponsors = state.site.sponsors || [];
   var r = d.roles && d.roles.length ? d.roles : [{ id: "r1", name: "President", parent: null, people: [] }];
   state.roles = r.map(function (x) {
     return {
