@@ -19,6 +19,15 @@
     .by b{color:var(--red)}
     .by sup{color:var(--red);font-weight:400}
     #app{max-width:520px;width:100%}
+    h1{font-size:22px;margin:0 0 6px}
+    .card{background:#161616;border:1px solid #2a2a2a;border-radius:14px;padding:18px;text-align:left}
+    label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9a9a9a;margin:12px 0 5px}
+    input{width:100%;padding:12px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#fff;font-size:16px}
+    input:focus{outline:2px solid var(--red);border-color:var(--red)}
+    .btn{width:100%;margin-top:16px;padding:13px;border:0;border-radius:9px;background:var(--red);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+    .btn:disabled{opacity:.5;cursor:wait}
+    .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
+    .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
 </head>
 <body>
@@ -26,6 +35,63 @@
     <div class="brand"><img src="/tedxed-logo.svg" alt="TEDxED"></div>
     <div class="by">by <b>TED</b><sup>x</sup> MSAUniversity</div>
     <div id="app"></div>
-  </main>
+   </main>
+  <script>
+  var SB_URL = "https://fdiounclxvaescxfkcnt.supabase.co";
+  var SB_KEY = "sb_publishable_pTmK9ZuSQHh915Ke4IAhIA_ib2ip80H";   // public key, same one the website uses
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs) {
+    var e = document.createElement(tag), k, i, c;
+    for (k in (attrs || {})) {
+      if (k === "class") e.className = attrs[k];
+      else if (k === "text") e.textContent = attrs[k];
+      else if (k === "on") { for (var ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); }
+      else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) e.setAttribute(k, attrs[k]);
+    }
+    for (i = 2; i < arguments.length; i++) {
+      c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      e.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    }
+    return e;
+  }
+  function rpc(name, body) {
+    return fetch(SB_URL + "/rest/v1/rpc/" + name, {
+      method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) throw new Error((j && (j.message || j.hint)) || "Request failed");
+        return j;
+      });
+    }, function () { throw new Error("Connection problem. Try again."); });
+  }
+  function fmtDT(iso) { return new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" }); }
+  function show(node) { var a = $("app"); a.textContent = ""; a.appendChild(node); }
+
+  function drawMsg(m) {
+    show(el("div", { class: "card" }, el("h1", { text: "Oops" }), el("p", { class: "err", text: m }),
+      el("button", { class: "btn", type: "button", text: "Try again", on: { click: function () { start(); } } })));
+  }
+  function drawClosed(s) {
+    var soon = s.state === "soon";
+    show(el("div", { class: "card" },
+      el("h1", { text: soon ? "Not open yet" : "We're closed right now" }),
+      el("p", { class: "meta", text: soon ? "Opens " + fmtDT(s.open_at) + " (Cairo time). Come back then!" : "Ask your host when the next session starts." }),
+      el("button", { class: "btn", type: "button", text: "Check again", on: { click: function () { start(); } } })));
+  }
+  function drawScan() {
+    show(el("div", { class: "card" }, el("h1", { text: "Scan to join" }),
+      el("p", { class: "meta", text: "Point your phone camera at the QR code your host is showing." })));
+  }
+
+  function start() {
+    rpc("tedxed_site_status").then(function (s) {
+      if (s.state === "open") drawScan(); else drawClosed(s);
+    }).catch(function (e) { drawMsg(e.message); });
+  }
+  start();
+  </script>
 </body>
 </html>
