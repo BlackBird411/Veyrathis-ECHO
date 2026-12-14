@@ -19,6 +19,28 @@
     .by b{color:var(--red)}
     .by sup{color:var(--red);font-weight:400}
     #app{max-width:520px;width:100%}
+    h1{font-size:20px;margin:0 0 6px}
+    .card{background:#161616;border:1px solid #2a2a2a;border-radius:14px;padding:18px;text-align:left}
+    .tabs{display:flex;gap:6px;margin-bottom:6px}
+    .tabs button{flex:1;padding:9px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#bdbdbd;font-weight:700;cursor:pointer}
+    .tabs button.on{background:var(--red);border-color:var(--red);color:#fff}
+    label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9a9a9a;margin:12px 0 5px}
+    input{width:100%;padding:12px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#fff;font-size:16px}
+    input:focus{outline:2px solid var(--red);border-color:var(--red)}
+    .btn{width:100%;margin-top:16px;padding:13px;border:0;border-radius:9px;background:var(--red);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+    .btn.sec{background:#262626;width:auto;margin:0;padding:9px 14px}
+    .btn:disabled{opacity:.5;cursor:wait}
+    .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
+    .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
+    .chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:#262626;color:#ddd;margin:0 4px 0 0}
+    .chip.red{background:var(--red);color:#fff}
+    .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+    h2{font-size:16px;margin:0}
+    .sec{margin-top:18px;padding-top:16px;border-top:1px solid #2a2a2a}
+    .pill{font-size:12px;font-weight:800;padding:4px 10px;border-radius:99px;background:#262626;color:#ddd;white-space:nowrap}
+    .pill.on{background:#1f7a3a;color:#fff}
+    .pill.off{background:#4a1a16;color:#ffb3ac}
+    .btn.kill{background:#262626;border:1px solid var(--red);color:#ff7b72}
   </style>
 </head>
 <body>
@@ -26,6 +48,138 @@
     <div class="brand"><img src="/tedxed-logo.svg" alt="TEDxED"></div>
     <div class="by">Staff panel · by <b>TED</b><sup>x</sup> MSAUniversity</div>
     <div id="app"></div>
-  </main>
+    </main>
+  <script>
+  var SB_URL = "https://fdiounclxvaescxfkcnt.supabase.co";
+  var SB_KEY = "sb_publishable_pTmK9ZuSQHh915Ke4IAhIA_ib2ip80H";   // public key, same one the website uses
+  var tok = null, mode = "member";
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs) {
+    var e = document.createElement(tag), k, i, c;
+    for (k in (attrs || {})) {
+      if (k === "class") e.className = attrs[k];
+      else if (k === "text") e.textContent = attrs[k];
+      else if (k === "on") { for (var ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); }
+      else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) e.setAttribute(k, attrs[k]);
+    }
+    for (i = 2; i < arguments.length; i++) {
+      c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      e.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    }
+    return e;
+  }
+  function rpc(name, body) {
+    return fetch(SB_URL + "/rest/v1/rpc/" + name, {
+      method: "POST", headers: { apikey: SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) throw new Error((j && (j.message || j.hint)) || "Request failed");
+        return j;
+      });
+    }, function () { throw new Error("Connection problem. Try again."); });
+  }
+  function saveTok(t) { try { if (t) sessionStorage.setItem("tedxed_t", t); else sessionStorage.removeItem("tedxed_t"); } catch (e) {} }
+  function loadTok() { try { return sessionStorage.getItem("tedxed_t"); } catch (e) { return null; } }
+
+  function drawLogin(msg) {
+    var app = $("app"), f1 = null, f2, err = el("p", { class: "err", text: msg || "" }), go = el("button", { class: "btn", type: "button", text: "Sign in" });
+    app.textContent = "";
+    if (mode === "member") {
+      f1 = el("input", { type: "text", inputmode: "numeric", autocomplete: "username", placeholder: "University ID" });
+      f2 = el("input", { type: "password", inputmode: "numeric", autocomplete: "current-password", placeholder: "Chat PIN" });
+    } else {
+      f2 = el("input", { type: "password", autocomplete: "current-password", placeholder: "Board password" });
+    }
+    function tab(m, t) { return el("button", { type: "button", class: mode === m ? "on" : "", text: t, on: { click: function () { mode = m; drawLogin(); } } }); }
+    function submit() {
+      var body = mode === "member" ? { p_id: f1.value, p_pin: f2.value } : { p_password: f2.value };
+      go.disabled = true; err.textContent = "";
+      rpc("tedxed_staff_login", body).then(function (r) {
+        if (r && r.error) { go.disabled = false; err.textContent = r.error; return; }
+        tok = r.token; saveTok(tok); drawDash(r.me);
+      }).catch(function (e) { go.disabled = false; err.textContent = e.message; });
+    }
+    go.addEventListener("click", submit);
+    f2.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+    app.appendChild(el("div", { class: "card" },
+      el("div", { class: "tabs" }, tab("member", "Member"), tab("board", "Board")),
+      f1 ? el("label", { text: "University ID" }) : null, f1,
+      el("label", { text: mode === "member" ? "PIN" : "Password" }), f2, go, err));
+  }
+
+  function drawDash(me) {
+    var app = $("app");
+    app.textContent = "";
+    app.appendChild(el("div", { class: "card" },
+      el("div", { class: "row" },
+        el("div", null, el("h1", { text: "Hi, " + me.name }),
+          el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") }),
+          me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
+        el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } })),
+      el("div", { id: "win" })));
+    loadWindow();
+  }
+
+  /* ---------- site window + kill switch ---------- */
+  var cfg = null;
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function toInput(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function fromInput(v) { return v ? new Date(v).toISOString() : null; }
+  function statusOf() {
+    if (cfg.is_open) return ["Open now", "on"];
+    if (cfg.force_closed) return ["Closed (switched off)", "off"];
+    if (!cfg.open_at || !cfg.close_at) return ["Closed (dates not set)", "off"];
+    return ["Closed (outside the dates)", "off"];
+  }
+  function winErr(e, btn) {
+    if (btn) btn.disabled = false;
+    if (/expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
+    var m = $("winMsg"); if (m) { m.textContent = e.message; m.className = "err"; }
+  }
+  function loadWindow() {
+    rpc("tedxed_settings_get", { p_token: tok }).then(function (c) { cfg = c; drawWindow(); }).catch(function (e) { winErr(e); });
+  }
+  function saveWindow(over, btn) {
+    var body = { p_token: tok, p_open_at: fromInput($("wOpen").value), p_close_at: fromInput($("wClose").value),
+      p_force_closed: over === undefined ? cfg.force_closed : over };
+    btn.disabled = true;
+    rpc("tedxed_settings_set", body).then(function (n) { cfg = n; drawWindow("Saved."); }).catch(function (e) { winErr(e, btn); });
+  }
+  function drawWindow(msg) {
+    var h = $("win"), st = statusOf(),
+      o = el("input", { id: "wOpen", type: "datetime-local" }), c = el("input", { id: "wClose", type: "datetime-local" });
+    o.value = toInput(cfg.open_at); c.value = toInput(cfg.close_at);
+    h.textContent = "";
+    h.appendChild(el("div", { class: "sec" },
+      el("div", { class: "row" }, el("h2", { text: "Site window" }), el("span", { class: "pill " + st[1], text: st[0] })),
+      el("p", { class: "meta", text: "Students get in only between these times (your device's time zone) and only while the site is switched on. Staff can always enter." }),
+      el("label", { text: "Opens" }), o, el("label", { text: "Closes" }), c,
+      el("button", { class: "btn", type: "button", text: "Save dates", on: { click: function () { saveWindow(undefined, this); } } }),
+      cfg.force_closed
+        ? el("button", { class: "btn", type: "button", text: "Switch the site on (follows the dates)", on: { click: function () { saveWindow(false, this); } } })
+        : el("button", { class: "btn kill", type: "button", text: "Close the site now", on: { click: function () { if (confirm("Close the site for every student right now?")) saveWindow(true, this); } } }),
+      el("p", { id: "winMsg", class: msg ? "meta" : "err", text: msg || "" })));
+  }
+
+  function logout() {
+    var t = tok; tok = null; saveTok(null);
+    if (t) rpc("tedxed_staff_logout", { p_token: t }).catch(function () {});
+    drawLogin();
+  }
+
+  (function () {
+    var t = loadTok();
+    if (!t) { drawLogin(); return; }
+    tok = t;
+    rpc("tedxed_who", { p_token: t }).then(drawDash).catch(function () { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); });
+  })();
+  </script>
 </body>
 </html>
