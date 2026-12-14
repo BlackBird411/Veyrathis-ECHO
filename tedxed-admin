@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>TEDxED Staff · TEDxMSAUniversity</title>
+  <meta name="description" content="TEDxED staff panel.">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root{--red:#e62b1e;--ink:#0a0a0a}
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:var(--ink);color:#fff;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+    main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+    .brand img{width:min(300px,78vw);height:auto;display:block}
+    .by{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#bdbdbd}
+    .by b{color:var(--red)}
+    .by sup{color:var(--red);font-weight:400}
+    #app{max-width:520px;width:100%}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><img src="/tedxed-logo.svg" alt="TEDxED"></div>
+    <div class="by">Staff panel · by <b>TED</b><sup>x</sup> MSAUniversity</div>
+    <div id="app"></div>
+  </main>
+</body>
+</html>
