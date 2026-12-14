@@ -86,11 +86,48 @@
       el("p", { class: "meta", text: "Point your phone camera at the QR code your host is showing." })));
   }
 
+   /* ---------- join by QR ---------- */
+  var KEY = "tedxed_d", memTok = null;
+  function joinCode() { var m = /^#j=([0-9a-f]+)$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; }
+  // one random token per phone, saved before we send it, so a retry is the same student
+  function deviceToken() {
+    var t = memTok;
+    try { t = localStorage.getItem(KEY) || t; } catch (e) {}
+    if (!t) t = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+    memTok = t;
+    try { localStorage.setItem(KEY, t); } catch (e) {}
+    return t;
+  }
+  function canRemember() { try { localStorage.setItem("tedxed_x", "1"); localStorage.removeItem("tedxed_x"); return true; } catch (e) { return false; } }
+
+  function drawWelcome(name) {
+    show(el("div", { class: "card" }, el("h1", { text: "You're in, " + name + "!" }),
+      el("p", { class: "meta", text: "This phone is saved. Missions and the agenda are coming soon." })));
+  }
+  function drawJoin(code) {
+    var name = el("input", { id: "jName", type: "text", maxlength: "30", autocomplete: "given-name", placeholder: "e.g. Sam" }),
+      err = el("p", { class: "err" }), go = el("button", { class: "btn", type: "submit", text: "Join" });
+    function join(ev) {
+      ev.preventDefault(); go.disabled = true; err.textContent = "";
+      rpc("tedxed_join", { p_code: code, p_name: name.value, p_token: deviceToken() }).then(function (r) {
+        if (r.error) { go.disabled = false; err.textContent = r.error; return; }
+        history.replaceState(null, "", location.pathname);
+        drawWelcome(r.name);
+      }).catch(function (e) { go.disabled = false; err.textContent = e.message; });
+    }
+    show(el("form", { class: "card", on: { submit: join } },
+      el("h1", { text: "You're almost in" }),
+      el("label", { for: "jName", text: "Your first name" }), name, go, err,
+      canRemember() ? null : el("p", { class: "meta", text: "Private browsing is on, so this phone will not be remembered." })));
+  }
+
   function start() {
     rpc("tedxed_site_status").then(function (s) {
-      if (s.state === "open") drawScan(); else drawClosed(s);
+      var code = joinCode();
+      if (s.state !== "open") drawClosed(s); else if (code) drawJoin(code); else drawScan();
     }).catch(function (e) { drawMsg(e.message); });
   }
+  window.addEventListener("hashchange", start);
   start();
   </script>
 </body>
