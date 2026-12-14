@@ -7,7 +7,9 @@
     { "source": "/play", "destination": "/play.html" },
       { "source": "/analytics", "destination": "/analytics.html" },
     { "source": "/club-management", "destination": "/club-management.html" },
-    { "source": "/tedxbird", "destination": "/tedxbird.html" }
+       { "source": "/tedxbird", "destination": "/tedxbird.html" },
+    { "source": "/tedxed", "destination": "/tedxed.html" },
+    { "source": "/tedxed-admin", "destination": "/tedxed-admin.html" }
   ],
   "headers": [
     { "source": "/og-image.jpg", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
