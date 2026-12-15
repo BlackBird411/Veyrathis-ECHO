@@ -66,6 +66,10 @@
     .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;align-items:start;text-align:left}
     .grid>div>.sec{margin:0;padding:18px;border:1px solid #2a2a2a;border-radius:14px;background:#161616}
     @media (min-width:900px){.grid{grid-template-columns:1fr 1fr}.grid #subs{grid-column:1/-1}}
+    .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px;align-items:start;margin-top:6px}
+    .split .det{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+    .split .det>.qrbox{margin-top:0}
+    .crow.on{background:#1d1d1d;border-radius:9px;padding-left:8px;padding-right:8px}
   </style>
 </head>
 <body>
@@ -490,7 +494,7 @@
       h);
   }
   function drawSubs(msg) {
-    var h = $("subs"), list = el("div", null), seen = {},
+    var h = $("subs"), list = el("div", null), det = null, wide = window.matchMedia("(min-width:900px)").matches, seen = {},
       shown = subs.filter(function (x) { return (!sFilter.m || x.mission_id === sFilter.m) && (!sFilter.s || x.status === sFilter.s); }),
       fresh = subs.filter(function (x) { return x.status === "new"; }).length,
       mSel = el("select", { on: { change: function () { sFilter.m = this.value; sOpen = null; drawSubs(); } } }, el("option", { value: "", text: "All missions" })),
@@ -500,13 +504,13 @@
     mSel.value = sFilter.m; sSel.value = sFilter.s;
     shown.forEach(function (x) {
       var st = SSTAT[x.status] || SSTAT.new, open = sOpen === x.id;
-      list.appendChild(el("div", { class: "crow" },
+      list.appendChild(el("div", { class: "crow" + (open && wide ? " on" : "") },
         el("div", null, el("b", { text: x.student }), x.group ? " (" + x.group + ") " : " ", el("span", { class: "pill " + st[1], text: st[0] }),
           el("div", { class: "meta", text: x.mission + " · " + fmtDT(x.updated_at) + (x.has_image ? " · picture" : "") }),
           open ? null : el("div", { class: "meta", text: (x.body || x.link || (x.has_image ? "(picture only)" : "")).slice(0, 120) })),
         el("div", { class: "btns" },
           el("button", { class: "btn sec", type: "button", text: open ? "Close" : "Open", on: { click: function () { sOpen = open ? null : x.id; sEdit = false; sHist = null; drawSubs(); } } }))));
-      if (open) list.appendChild(subDetail(x));
+      if (open) { if (wide) det = subDetail(x); else list.appendChild(subDetail(x)); }
     });
     h.textContent = "";
     h.appendChild(el("div", { class: "sec" },
@@ -515,7 +519,7 @@
       el("p", { class: "meta", text: "Students' answers. Every review and edit is logged under your name, and old versions are kept." }),
       el("p", { id: "sMsg", class: msg ? "meta" : "err", text: msg || "" }),
       el("div", { class: "two" }, mSel, sSel),
-      shown.length ? list : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
+      shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
   }
 
   function logout() {
