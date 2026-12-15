@@ -71,6 +71,12 @@
     .split .det>.qrbox{margin-top:0}
     .crow.on{background:#1d1d1d;border-radius:9px;padding-left:8px;padding-right:8px}
     .qr{max-width:100%}
+    .grid #logs{grid-column:1/-1}
+    .tscroll{overflow-x:auto;margin-top:10px}
+    .tbl{width:100%;border-collapse:collapse;font-size:13px}
+    .tbl th{text-align:left;color:#9a9a9a;font-weight:700;padding:6px 10px;white-space:nowrap}
+    .tbl td{padding:8px 10px;border-top:1px solid #2a2a2a;vertical-align:top;word-break:break-word}
+    .tbl td:first-child{white-space:nowrap}
     .qrsplit{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
     .qrsplit>.qrbox{order:-1;margin-top:0}
     @media (min-width:900px){.qrsplit.has{grid-template-columns:minmax(0,1fr) 330px}.qrsplit>.qrbox{order:0}}
@@ -156,12 +162,13 @@
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
         el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } }))));
     app.appendChild(el("div", { class: "grid" },
-      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "subs" })));
+      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "subs" }), me.can_logs ? el("div", { id: "logs" }) : null));
     loadWindow();
     loadCodes();
     loadMissions();
     loadAgenda();
     loadSubs();
+    if (me.can_logs) loadLogs();
   }
 
   /* ---------- site window + kill switch ---------- */
@@ -527,6 +534,50 @@
       shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
   }
 
+      /* ---------- activity log (only accounts with log access get this panel) ---------- */
+  var logs = [], lFilter = { a: "", w: "" }, lSeen = { a: {}, w: {} };
+  function lErr(e) {
+    if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
+    var m = $("lMsg"), h = $("logs");
+    if (m) { m.textContent = e.message; m.className = "err"; }
+    else if (h) { h.textContent = ""; h.appendChild(el("div", { class: "sec" }, el("h2", { text: "Activity log" }), el("p", { class: "err", text: e.message }))); }
+  }
+  function loadLogs(msg) {
+    rpc("tedxed_log_list", { p_token: tok, p_actor: lFilter.a || null, p_action: lFilter.w || null, p_limit: 200 })
+      .then(function (l) { logs = l || []; drawLogs(msg); }).catch(lErr);
+  }
+  function drawLogs(msg) {
+    var h = $("logs"), tb = el("tbody", null),
+      aSel = el("select", { on: { change: function () { lFilter.a = this.value; loadLogs(); } } }, el("option", { value: "", text: "Everyone" })),
+      wSel = el("select", { on: { change: function () { lFilter.w = this.value; loadLogs(); } } }, el("option", { value: "", text: "Any action" }));
+    if (!h) return;
+    logs.forEach(function (l) { if (l.actor) lSeen.a[l.actor] = 1; lSeen.w[l.action] = 1; });
+    Object.keys(lSeen.a).sort().forEach(function (n) { aSel.appendChild(el("option", { value: n, text: n })); });
+    Object.keys(lSeen.w).sort().forEach(function (n) { wSel.appendChild(el("option", { value: n, text: n })); });
+    aSel.value = lFilter.a; wSel.value = lFilter.w;
+    logs.forEach(function (l) {
+      var d = [l.old ? "was " + JSON.stringify(l.old) : "", l.new ? "now " + JSON.stringify(l.new) : ""].filter(Boolean).join("  ");
+      tb.appendChild(el("tr", null,
+        el("td", { text: fmtDT(l.at) }),
+        el("td", null, el("b", { text: l.actor || "?" }), " ", el("span", { class: "chip", text: l.actor_kind })),
+        el("td", { text: l.action }),
+        el("td", { text: l.target_type || "" }),
+        el("td", { text: d.length > 160 ? d.slice(0, 160) + "..." : d })));
+    });
+    h.textContent = "";
+    h.appendChild(el("div", { class: "sec" },
+      el("div", { class: "row" }, el("h2", { text: "Activity log" }),
+        el("button", { class: "btn sec", type: "button", text: "Refresh", on: { click: function () { loadLogs("Refreshed."); } } })),
+      el("p", { class: "meta", text: "Everything staff and students do, newest first (last 200). Only accounts with log access can see this." }),
+      el("p", { id: "lMsg", class: msg ? "meta" : "err", text: msg || "" }),
+      el("div", { class: "two" }, aSel, wSel),
+      logs.length
+        ? el("div", { class: "tscroll" }, el("table", { class: "tbl" },
+            el("thead", null, el("tr", null, el("th", { text: "When" }), el("th", { text: "Who" }), el("th", { text: "Action" }), el("th", { text: "On" }), el("th", { text: "Details" }))), tb))
+        : el("p", { class: "meta", text: "No log entries match." })));
+  }
+
+    
   // CSV of the submissions currently shown (respects the filters). Opens in Excel with Arabic intact.
   function exportCsv(list) {
     if (!list.length) { sErr(new Error("Nothing to export.")); return; }
