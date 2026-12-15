@@ -43,6 +43,7 @@
     .chip.ok{background:#1f6f3a;color:#fff}
     .chip.warn{background:#8a5a00;color:#fff}
     .fb{margin:8px 0 0;padding:10px;border-radius:9px;background:#0f0f0f;border-left:3px solid var(--red);font-size:14px;white-space:pre-wrap;word-break:break-word}
+    .pic{display:none;max-width:100%;max-height:320px;border-radius:9px;margin-top:8px;background:#0f0f0f}
     .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
     .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
@@ -123,7 +124,7 @@
     var t = savedToken();
     memTok = null;
     try { localStorage.removeItem(KEY); localStorage.removeItem("tedxed_c"); } catch (e) {}
-    stopPoll(); content = null; drafts = {}; rids = {}; openId = null; sending = null; subErr = {};
+    stopPoll(); content = null; drafts = {}; rids = {}; openId = null; sending = null; subErr = {}; imgCache = {}; imgBusy = {}; prepId = null;
     if (t) rpc("tedxed_leave", { p_token: t }).catch(function () {});
     history.replaceState(null, "", location.pathname);
     drawScan();
@@ -158,7 +159,7 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden && pollT) poll(); });
 
   /* ---------- submissions ---------- */
-  var drafts = {}, rids = {}, openId = null, sending = null, subErr = {};
+  var drafts = {}, rids = {}, openId = null, sending = null, subErr = {}, imgCache = {}, imgBusy = {}, prepId = null;
   var STAT = { new: ["Sent", ""], seen: ["Seen", ""], needs_work: ["Needs work", "warn"], approved: ["Approved", "ok"] };
   function newRid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -169,13 +170,53 @@
   function subOf(mid) {
     var r = null; ((content && content.subs) || []).forEach(function (s) { if (s.mission_id === mid) r = s; }); return r;
   }
+
+  // a photo is shrunk on the phone (longest side 1280px, JPEG) so it fits the server limit of 400,000 characters
+  var IMG_MAX = 380000;
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), im = new Image(), bad = "We could not read that picture. Try a different photo.";
+      im.onerror = function () { URL.revokeObjectURL(url); reject(new Error(bad)); };
+      im.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = im.naturalWidth, h = im.naturalHeight, side = 1280, q = 0.8, out = "", c, x, k, sc;
+        if (!w || !h) { reject(new Error(bad)); return; }
+        for (k = 0; k < 8; k++) {
+          sc = Math.min(1, side / Math.max(w, h));
+          c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+          x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          out = c.toDataURL("image/jpeg", q);
+          if (out.indexOf("data:image/jpeg;base64,") !== 0) { reject(new Error(bad)); return; }
+          if (out.length <= IMG_MAX) { resolve(out); return; }
+          if (q > 0.5) q -= 0.1; else side = Math.round(side * 0.8);
+        }
+        reject(new Error("That picture is too detailed to shrink. Try a different photo."));
+      };
+      im.src = url;
+    });
+  }
+  function imgKey(m, s) { return m.id + ":" + s.version; }
+  // the picture is not part of the 45-second refresh: it is fetched once per version, only when a card shows it
+  function fetchMyImg(m, s) {
+    var key = imgKey(m, s);
+    if (imgCache[key] || imgBusy[key]) return;
+    imgBusy[key] = true;
+    rpc("tedxed_my_image", { p_token: savedToken(), p_mission: m.id }).then(function (r) {
+      imgBusy[key] = false;
+      if (!r.ok) return gate(r.reason);
+      if (r.data) { imgCache[key] = r.data; var e = $("mi-" + m.id); if (e) { e.src = r.data; e.style.display = "block"; } }
+    }).catch(function () { imgBusy[key] = false; });
+  }
+
   function sendSub(m) {
     var d = drafts[m.id] || {}, rid = rids[m.id] || (rids[m.id] = newRid());   // same rid on retry, so no duplicates
     sending = m.id; subErr[m.id] = ""; drawHome();
-    rpc("tedxed_submit", { p_token: savedToken(), p_mission: m.id, p_body: d.body || "", p_link: d.link || "", p_rid: rid }).then(function (r) {
+    rpc("tedxed_submit", { p_token: savedToken(), p_mission: m.id, p_body: d.body || "", p_link: d.link || "", p_rid: rid,
+      p_image: d.img === undefined ? null : d.img }).then(function (r) {   // null keeps the picture, "" removes it
       sending = null;
       if (!r.ok && r.reason) return gate(r.reason);
       if (!r.ok) { subErr[m.id] = r.error || "Could not send."; return drawHome(); }
+      if (d.img) imgCache[m.id + ":" + r.sub.version] = d.img;
       content.subs = (content.subs || []).filter(function (s) { return s.mission_id !== m.id; }).concat([r.sub]);
       delete drafts[m.id]; delete rids[m.id]; openId = null; cacheSave(content); drawHome(); loadContent();
     }).catch(function () {
@@ -190,6 +231,11 @@
       if (s.link) box.appendChild(/^https?:\/\//i.test(s.link)
         ? el("p", { class: "pre" }, el("a", { href: s.link, target: "_blank", rel: "noopener noreferrer", style: "color:#8ab4ff", text: s.link }))
         : el("p", { class: "pre", text: s.link }));
+      if (s.has_image) {
+        var pic = el("img", { id: "mi-" + m.id, class: "pic", alt: "Your picture" }), key = imgKey(m, s);
+        if (imgCache[key]) { pic.src = imgCache[key]; pic.style.display = "block"; } else fetchMyImg(m, s);
+        box.appendChild(pic);
+      }
       if (s.feedback) box.appendChild(el("p", { class: "fb", text: "Host: " + s.feedback }));
     }
     if (s && s.status === "approved") return box;
@@ -198,72 +244,35 @@
       box.appendChild(el("button", { class: "btn sec", type: "button", text: s ? "Edit and resend" : "Answer this mission", on: { click: function () { openId = m.id; drawHome(); } } }));
       return box;
     }
-    var d = drafts[m.id] || (drafts[m.id] = { body: s ? s.body : "", link: (s && s.link) || "" }), busy = sending === m.id,
+    var d = drafts[m.id] || (drafts[m.id] = { body: s ? s.body : "", link: (s && s.link) || "" }), busy = sending === m.id, prep = prepId === m.id,
       ta = el("textarea", { maxlength: "2000", placeholder: "Write your answer" }),
-      ln = el("input", { type: "url", maxlength: "500", placeholder: "https://... (optional link)" });
+      ln = el("input", { type: "url", maxlength: "500", placeholder: "https://... (optional link)" }),
+      file = el("input", { type: "file", accept: "image/*", style: "display:none" }),
+      willHave = d.img === undefined ? !!(s && s.has_image) : d.img !== "";
+    function pbtn(label, val) {
+      return el("button", { class: "btn sec", type: "button", disabled: busy || prep, text: label, on: { click: function () { delete rids[m.id]; d.img = val; drawHome(); } } });
+    }
     ta.value = d.body; ln.value = d.link;
-    ta.addEventListener("input", function () { d.body = ta.value; });
-    ln.addEventListener("input", function () { d.link = ln.value; });
-    box.appendChild(el("label", { text: "Your answer" })); box.appendChild(ta);
-    box.appendChild(el("label", { text: "Link (optional)" })); box.appendChild(ln);
-    if (subErr[m.id]) box.appendChild(el("p", { class: "err", text: subErr[m.id] }));
-    box.appendChild(el("button", { class: "btn", type: "button", disabled: busy, text: busy ? "Sending..." : "Send", on: { click: function () { sendSub(m); } } }));
-    box.appendChild(el("button", { class: "btn sec", type: "button", disabled: busy, text: "Cancel", on: { click: function () {
-      delete drafts[m.id]; delete rids[m.id]; subErr[m.id] = ""; openId = null; drawHome();
-    } } }));
-    return box;
-  }
-  /* ---------- submissions ---------- */
-  var drafts = {}, rids = {}, openId = null, sending = null, subErr = {};
-  var STAT = { new: ["Sent", ""], seen: ["Seen", ""], needs_work: ["Needs work", "warn"], approved: ["Approved", "ok"] };
-  function newRid() {
-    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-    var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
-    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
-    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
-  }
-  function subOf(mid) {
-    var r = null; ((content && content.subs) || []).forEach(function (s) { if (s.mission_id === mid) r = s; }); return r;
-  }
-  function sendSub(m) {
-    var d = drafts[m.id] || {}, rid = rids[m.id] || (rids[m.id] = newRid());   // same rid on retry, so no duplicates
-    sending = m.id; subErr[m.id] = ""; drawHome();
-    rpc("tedxed_submit", { p_token: savedToken(), p_mission: m.id, p_body: d.body || "", p_link: d.link || "", p_rid: rid }).then(function (r) {
-      sending = null;
-      if (!r.ok && r.reason) return gate(r.reason);
-      if (!r.ok) { subErr[m.id] = r.error || "Could not send."; return drawHome(); }
-      content.subs = (content.subs || []).filter(function (s) { return s.mission_id !== m.id; }).concat([r.sub]);
-      delete drafts[m.id]; delete rids[m.id]; openId = null; cacheSave(content); drawHome(); loadContent();
-    }).catch(function () {
-      sending = null; subErr[m.id] = "No connection. Your answer is kept here. Tap Send to try again."; drawHome();
+    ta.addEventListener("input", function () { d.body = ta.value; delete rids[m.id]; });
+    ln.addEventListener("input", function () { d.link = ln.value; delete rids[m.id]; });
+    file.addEventListener("change", function () {
+      var f = file.files && file.files[0]; if (!f) return;
+      delete rids[m.id]; subErr[m.id] = ""; prepId = m.id; drawHome();
+      shrinkPhoto(f).then(function (u) { prepId = null; d.img = u; drawHome(); })
+        .catch(function (e) { prepId = null; subErr[m.id] = e.message; drawHome(); });
     });
-  }
-  function subBox(m, late) {
-    var s = subOf(m.id), st = s ? (STAT[s.status] || STAT.new) : null, box = el("div", { class: "sub" });
-    if (s) {
-      box.appendChild(el("span", { class: "chip " + st[1], text: st[0] }));
-      if (s.body) box.appendChild(el("p", { class: "pre", text: s.body }));
-      if (s.link) box.appendChild(/^https?:\/\//i.test(s.link)
-        ? el("p", { class: "pre" }, el("a", { href: s.link, target: "_blank", rel: "noopener noreferrer", style: "color:#8ab4ff", text: s.link }))
-        : el("p", { class: "pre", text: s.link }));
-      if (s.feedback) box.appendChild(el("p", { class: "fb", text: "Host: " + s.feedback }));
-    }
-    if (s && s.status === "approved") return box;
-    if (late) return s ? box : null;
-    if (openId !== m.id) {
-      box.appendChild(el("button", { class: "btn sec", type: "button", text: s ? "Edit and resend" : "Answer this mission", on: { click: function () { openId = m.id; drawHome(); } } }));
-      return box;
-    }
-    var d = drafts[m.id] || (drafts[m.id] = { body: s ? s.body : "", link: (s && s.link) || "" }), busy = sending === m.id,
-      ta = el("textarea", { maxlength: "2000", placeholder: "Write your answer" }),
-      ln = el("input", { type: "url", maxlength: "500", placeholder: "https://... (optional link)" });
-    ta.value = d.body; ln.value = d.link;
-    ta.addEventListener("input", function () { d.body = ta.value; });
-    ln.addEventListener("input", function () { d.link = ln.value; });
     box.appendChild(el("label", { text: "Your answer" })); box.appendChild(ta);
     box.appendChild(el("label", { text: "Link (optional)" })); box.appendChild(ln);
+    box.appendChild(el("label", { text: "Picture (optional)" }));
+    if (d.img) { var pv = el("img", { class: "pic", alt: "Picture to send" }); pv.src = d.img; pv.style.display = "block"; box.appendChild(pv); }
+    else if (d.img === "") box.appendChild(el("p", { class: "meta", text: "Your picture will be removed when you send." }));
+    box.appendChild(file);
+    box.appendChild(el("button", { class: "btn sec", type: "button", disabled: busy || prep, text: prep ? "Preparing picture..." : (willHave ? "Change picture" : "Add a picture"), on: { click: function () { file.click(); } } }));
+    if (d.img) box.appendChild(pbtn("Don't send this picture", undefined));
+    else if (d.img === "") box.appendChild(pbtn("Keep my picture", undefined));
+    else if (s && s.has_image) box.appendChild(pbtn("Remove my picture", ""));
     if (subErr[m.id]) box.appendChild(el("p", { class: "err", text: subErr[m.id] }));
-    box.appendChild(el("button", { class: "btn", type: "button", disabled: busy, text: busy ? "Sending..." : "Send", on: { click: function () { sendSub(m); } } }));
+    box.appendChild(el("button", { class: "btn", type: "button", disabled: busy || prep, text: busy ? "Sending..." : "Send", on: { click: function () { sendSub(m); } } }));
     box.appendChild(el("button", { class: "btn sec", type: "button", disabled: busy, text: "Cancel", on: { click: function () {
       delete drafts[m.id]; delete rids[m.id]; subErr[m.id] = ""; openId = null; drawHome();
     } } }));
