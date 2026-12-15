@@ -134,10 +134,11 @@
           el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") }),
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
         el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } })),
-      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" })));
+      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" })));
     loadWindow();
     loadCodes();
     loadMissions();
+    loadAgenda();
   }
 
   /* ---------- site window + kill switch ---------- */
@@ -318,6 +319,68 @@
       el("p", { class: "meta", text: "Drafts are hidden from students. Published missions appear when they unlock." }),
       el("p", { id: "mMsg", class: msg ? "meta" : "err", text: msg || "" }),
       editing ? missionForm() : null,
+      list));
+  }
+
+  /* ---------- agenda ---------- */
+  var agenda = [], aEditing = null;
+  function aErr(e, btn) {
+    if (btn) btn.disabled = false;
+    if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
+    var m = $("aMsg"); if (m) { m.textContent = e.message; m.className = "err"; }
+  }
+  function loadAgenda(msg) {
+    return rpc("tedxed_agenda_list", { p_token: tok }).then(function (l) { agenda = l || []; drawAgenda(msg); }).catch(function (e) { aErr(e); });
+  }
+  function saveAgenda(btn) {
+    btn.disabled = true;
+    rpc("tedxed_agenda_save", { p_token: tok, p_id: aEditing === "new" ? null : aEditing, p_title: $("aTitle").value, p_detail: $("aDetail").value,
+      p_place: $("aPlace").value, p_starts_at: fromInput($("aStart").value), p_ends_at: fromInput($("aEnd").value), p_published: $("aPub").checked })
+      .then(function () { aEditing = null; return loadAgenda("Saved."); }).catch(function (e) { aErr(e, btn); });
+  }
+  function deleteAgenda(a, del, btn) {
+    if (del && !confirm("Delete this agenda item? You can undo it from the list.")) return;
+    btn.disabled = true;
+    rpc("tedxed_agenda_delete", { p_token: tok, p_id: a.id, p_deleted: del })
+      .then(function () { return loadAgenda(del ? "Deleted. Press Undo to bring it back." : "Restored."); }).catch(function (e) { aErr(e, btn); });
+  }
+  function agendaForm() {
+    var cur = {}, pub, st = el("input", { id: "aStart", type: "datetime-local" }), en = el("input", { id: "aEnd", type: "datetime-local" }),
+      det = el("textarea", { id: "aDetail", maxlength: "2000", placeholder: "Anything students should know" });
+    if (aEditing !== "new") agenda.forEach(function (a) { if (a.id === aEditing) cur = a; });
+    pub = el("input", { id: "aPub", type: "checkbox" }); pub.checked = !!cur.published;
+    st.value = toInput(cur.starts_at); en.value = toInput(cur.ends_at); det.value = cur.detail || "";
+    return el("div", { class: "qrbox", style: "text-align:left" },
+      el("label", { text: "Title" }), el("input", { id: "aTitle", type: "text", maxlength: "80", value: cur.title || "", placeholder: "e.g. Opening talk" }),
+      el("div", { class: "two" },
+        el("div", null, el("label", { text: "Starts" }), st),
+        el("div", null, el("label", { text: "Ends (optional)" }), en)),
+      el("label", { text: "Place (optional)" }), el("input", { id: "aPlace", type: "text", maxlength: "60", value: cur.place || "", placeholder: "e.g. Hall A" }),
+      el("label", { text: "Details (optional)" }), det,
+      el("label", { class: "chk" }, pub, "Published (students can see it)"),
+      el("div", { class: "btns", style: "margin-top:14px" },
+        el("button", { class: "btn half", type: "button", text: "Save", on: { click: function () { saveAgenda(this); } } }),
+        el("button", { class: "btn sec", type: "button", text: "Cancel", on: { click: function () { aEditing = null; drawAgenda(); } } })));
+  }
+  function drawAgenda(msg) {
+    var h = $("agenda"), list = el("div", null);
+    agenda.forEach(function (a) {
+      var pill = a.deleted ? ["deleted", "off"] : (a.published ? ["live", "on"] : ["draft", ""]);
+      list.appendChild(el("div", { class: "crow" },
+        el("div", null, el("b", { text: a.title }), " ", el("span", { class: "pill " + pill[1], text: pill[0] }),
+          el("div", { class: "meta", text: fmtDT(a.starts_at) + (a.ends_at ? " to " + new Date(a.ends_at).toLocaleTimeString([], { timeStyle: "short" }) : "") + (a.place ? " · " + a.place : "") })),
+        el("div", { class: "btns" },
+          a.deleted ? null : el("button", { class: "btn sec", type: "button", text: "Edit", on: { click: function () { aEditing = a.id; drawAgenda(); } } }),
+          a.deleted ? null : el("button", { class: "btn sec", type: "button", text: "Delete", on: { click: function () { deleteAgenda(a, true, this); } } }),
+          a.deleted ? el("button", { class: "btn sec", type: "button", text: "Undo", on: { click: function () { deleteAgenda(a, false, this); } } }) : null)));
+    });
+    h.textContent = "";
+    h.appendChild(el("div", { class: "sec" },
+      el("div", { class: "row" }, el("h2", { text: "Agenda" }),
+        aEditing ? null : el("button", { class: "btn sec", type: "button", text: "New item", on: { click: function () { aEditing = "new"; drawAgenda(); } } })),
+      el("p", { class: "meta", text: "Drafts are hidden from students. Published items show in start-time order." }),
+      el("p", { id: "aMsg", class: msg ? "meta" : "err", text: msg || "" }),
+      aEditing ? agendaForm() : null,
       list));
   }
 
