@@ -71,7 +71,8 @@
     .split .det>.qrbox{margin-top:0}
     .crow.on{background:#1d1d1d;border-radius:9px;padding-left:8px;padding-right:8px}
     .qr{max-width:100%}
-    .grid #logs{grid-column:1/-1}
+    .grid #logs,.grid #students{grid-column:1/-1}
+    .slist{max-height:420px;overflow:auto}
     .tscroll{overflow-x:auto;margin-top:10px}
     .tbl{width:100%;border-collapse:collapse;font-size:13px}
     .tbl th{text-align:left;color:#9a9a9a;font-weight:700;padding:6px 10px;white-space:nowrap}
@@ -162,12 +163,13 @@
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
         el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } }))));
     app.appendChild(el("div", { class: "grid" },
-      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "subs" }), me.can_logs ? el("div", { id: "logs" }) : null));
+      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "students" }), el("div", { id: "subs" }), me.can_logs ? el("div", { id: "logs" }) : null));
     loadWindow();
     loadCodes();
     loadMissions();
     loadAgenda();
     loadSubs();
+    loadStudents();
     if (me.can_logs) loadLogs();
   }
 
@@ -533,7 +535,76 @@
       el("div", { class: "two" }, mSel, sSel),
       shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
   }
-
+  /* ---------- students: rename, and merge duplicates ---------- */
+  var studs = [], stOpen = null;
+  function stErr(e, btn) {
+    if (btn) btn.disabled = false;
+    if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
+    var m = $("stMsg"), h = $("students");
+    if (m) { m.textContent = e.message; m.className = "err"; }
+    else if (h) { h.textContent = ""; h.appendChild(el("div", { class: "sec" }, el("h2", { text: "Students" }), el("p", { class: "err", text: e.message }))); }
+  }
+  function loadStudents(msg) {
+    return rpc("tedxed_student_list", { p_token: tok }).then(function (l) { studs = l || []; drawStudents(msg); }).catch(stErr);
+  }
+  function stRename(s, btn) {
+    btn.disabled = true;
+    rpc("tedxed_student_rename", { p_token: tok, p_id: s.id, p_name: $("stName").value })
+      .then(function () { stOpen = null; return loadStudents("Renamed."); }).catch(function (e) { stErr(e, btn); });
+  }
+  function stMerge(s, btn) {
+    var to = $("stInto").value, t = null;
+    studs.forEach(function (x) { if (x.id === to) t = x; });
+    if (!t) { stErr(new Error("Choose the student to keep.")); return; }
+    function d(x) { return x.name + " (" + x.subs + (x.subs === 1 ? " answer, " : " answers, ") + x.devices + (x.devices === 1 ? " phone)" : " phones)"); }
+    if (!confirm("Merge " + d(s) + " into " + d(t) + "? Their phones and answers move to " + t.name + ", and " + s.name + " is deleted. This cannot be undone.")) return;
+    btn.disabled = true;
+    rpc("tedxed_student_merge", { p_token: tok, p_from: s.id, p_into: t.id })
+      .then(function () { stOpen = null; return loadStudents("Merged " + s.name + " into " + t.name + "."); }).catch(function (e) { stErr(e, btn); });
+  }
+  function stPanel(s) {
+    var box = el("div", { class: "qrbox", style: "text-align:left" }), cancel = el("button", { class: "btn sec", type: "button", text: "Cancel", on: { click: function () { stOpen = null; drawStudents(); } } });
+    if (stOpen.mode === "rename") {
+      box.appendChild(el("label", { text: "New name" }));
+      box.appendChild(el("input", { id: "stName", type: "text", maxlength: "30", value: s.name }));
+      box.appendChild(el("div", { class: "btns", style: "margin-top:14px" }, el("button", { class: "btn half", type: "button", text: "Save name", on: { click: function () { stRename(s, this); } } }), cancel));
+    } else {
+      var sel = el("select", { id: "stInto" }, el("option", { value: "", text: "Choose the student to keep..." }));
+      studs.forEach(function (x) {
+        if (x.id !== s.id) sel.appendChild(el("option", { value: x.id, text: x.name + (x.group ? " (" + x.group + ")" : "") + " · " + x.subs + " answers · " + x.devices + " phones" + (x.last_seen ? " · seen " + fmtDT(x.last_seen) : "") }));
+      });
+      box.appendChild(el("p", { class: "meta", style: "margin-top:0", text: "Move all of " + s.name + "'s phones and answers into:" }));
+      box.appendChild(sel);
+      box.appendChild(el("p", { class: "meta", text: s.name + " is deleted afterwards. If both students answered the same mission, the merge is blocked so nothing is lost." }));
+      box.appendChild(el("div", { class: "btns", style: "margin-top:14px" }, el("button", { class: "btn half", type: "button", text: "Merge", on: { click: function () { stMerge(s, this); } } }), cancel));
+    }
+    return box;
+  }
+  function drawStudents(msg) {
+    var h = $("students"), list = el("div", { class: "slist" }), dup = {};
+    if (!h) return;
+    studs.forEach(function (s) { var k = s.name.toLowerCase(); dup[k] = (dup[k] || 0) + 1; });
+    studs.forEach(function (s) {
+      var open = stOpen && stOpen.id === s.id;
+      function go(mode) { return function () { stOpen = open && stOpen.mode === mode ? null : { id: s.id, mode: mode }; drawStudents(); }; }
+      list.appendChild(el("div", { class: "crow" + (open ? " on" : "") },
+        el("div", null, el("b", { text: s.name }), s.group ? " (" + s.group + ") " : " ",
+          dup[s.name.toLowerCase()] > 1 ? el("span", { class: "pill warn", text: "same name" }) : null,
+          s.blocked ? el("span", { class: "pill off", text: "removed" }) : null,
+          el("div", { class: "meta", text: "Joined " + fmtDT(s.created_at) + " · last seen " + (s.last_seen ? fmtDT(s.last_seen) : "never") + " · " + s.devices + (s.devices === 1 ? " phone" : " phones") + " · " + s.subs + (s.subs === 1 ? " answer" : " answers") })),
+        el("div", { class: "btns" },
+          el("button", { class: "btn sec", type: "button", text: "Rename", on: { click: go("rename") } }),
+          el("button", { class: "btn sec", type: "button", text: "Merge", on: { click: go("merge") } }))));
+      if (open) list.appendChild(stPanel(s));
+    });
+    h.textContent = "";
+    h.appendChild(el("div", { class: "sec" },
+      el("div", { class: "row" }, el("h2", { text: "Students (" + studs.length + ")" }),
+        el("button", { class: "btn sec", type: "button", text: "Refresh", on: { click: function () { loadStudents("Refreshed."); } } })),
+      el("p", { class: "meta", text: "Fix a wrong name, or merge a duplicate (for example someone who signed out and joined again). Both are logged under your name." }),
+      el("p", { id: "stMsg", class: msg ? "meta" : "err", text: msg || "" }),
+      studs.length ? list : el("p", { class: "meta", text: "No students yet." })));
+  }
       /* ---------- activity log (only accounts with log access get this panel) ---------- */
   var logs = [], lFilter = { a: "", w: "" }, lSeen = { a: {}, w: {} };
   function lErr(e) {
