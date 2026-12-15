@@ -26,6 +26,7 @@
     input:focus{outline:2px solid var(--red);border-color:var(--red)}
     .btn{width:100%;margin-top:16px;padding:13px;border:0;border-radius:9px;background:var(--red);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
     .btn:disabled{opacity:.5;cursor:wait}
+    .btn.sec{background:#262626;color:#ddd;font-weight:700}
     .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
     .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
@@ -100,9 +101,20 @@
   }
   function canRemember() { try { localStorage.setItem("tedxed_x", "1"); localStorage.removeItem("tedxed_x"); return true; } catch (e) { return false; } }
 
-    function drawWelcome(name, back) {
+    // shared phone: forget this student here, and tell the server so the old token is dead
+  function notMe() {
+    if (!confirm("Sign this phone out? To get back in you will need to scan the QR again.")) return;
+    var t = savedToken();
+    memTok = null;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    if (t) rpc("tedxed_leave", { p_token: t }).catch(function () {});
+    history.replaceState(null, "", location.pathname);
+    drawScan();
+  }
+  function drawWelcome(name, back) {
     show(el("div", { class: "card" }, el("h1", { text: (back ? "Welcome back, " : "You're in, ") + name + "!" }),
-      el("p", { class: "meta", text: "This phone is saved. Missions and the agenda are coming soon." })));
+      el("p", { class: "meta", text: "This phone is saved. Missions and the agenda are coming soon." }),
+      el("button", { class: "btn sec", type: "button", text: "Not " + name + "?", on: { click: notMe } })));
   }
   function drawJoin(code) {
     var name = el("input", { id: "jName", type: "text", maxlength: "30", autocomplete: "given-name", placeholder: "e.g. Sam" }),
