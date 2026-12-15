@@ -60,6 +60,12 @@
     .pill.warn{background:#8a5a00;color:#fff}
     .hist{margin-top:8px;padding-top:8px;border-top:1px solid #2a2a2a}
     .pic{display:none;max-width:100%;max-height:360px;border-radius:9px;margin-top:8px;background:#0f0f0f}
+    body.wide #app{max-width:1320px}
+    body.wide main{justify-content:flex-start;padding:20px 32px 40px;gap:10px}
+    body.wide .brand img{width:150px}
+    .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;align-items:start;text-align:left}
+    .grid>div>.sec{margin:0;padding:18px;border:1px solid #2a2a2a;border-radius:14px;background:#161616}
+    @media (min-width:900px){.grid{grid-template-columns:1fr 1fr}.grid #subs{grid-column:1/-1}}
   </style>
 </head>
 <body>
@@ -106,7 +112,8 @@
 
   function drawLogin(msg) {
     var app = $("app"), f1 = null, f2, err = el("p", { class: "err", text: msg || "" }), go = el("button", { class: "btn", type: "button", text: "Sign in" });
-    app.textContent = "";
+       app.textContent = "";
+    document.body.className = "";
     if (mode === "member") {
       f1 = el("input", { type: "text", inputmode: "numeric", autocomplete: "username", placeholder: "University ID" });
       f2 = el("input", { type: "password", inputmode: "numeric", autocomplete: "current-password", placeholder: "Chat PIN" });
@@ -132,13 +139,15 @@
 
   function drawDash(me) {
     var app = $("app");
-    app.textContent = "";
+      app.textContent = "";
+    document.body.className = "wide";
     app.appendChild(el("div", { class: "card" },
       el("div", { class: "row" },
         el("div", null, el("h1", { text: "Hi, " + me.name }),
           el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") }),
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
-        el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } })),
+        el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } }))));
+    app.appendChild(el("div", { class: "grid" },
       el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "subs" })));
     loadWindow();
     loadCodes();
