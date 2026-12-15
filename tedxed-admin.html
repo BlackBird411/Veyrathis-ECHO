@@ -518,11 +518,32 @@
     h.textContent = "";
     h.appendChild(el("div", { class: "sec" },
       el("div", { class: "row" }, el("h2", { text: "Submissions" + (fresh ? " (" + fresh + " new)" : "") }),
-        el("button", { class: "btn sec", type: "button", text: "Refresh", on: { click: function () { loadSubs("Refreshed."); } } })),
+        el("div", { class: "btns" },
+          el("button", { class: "btn sec", type: "button", text: "Export CSV", on: { click: function () { exportCsv(shown); } } }),
+          el("button", { class: "btn sec", type: "button", text: "Refresh", on: { click: function () { loadSubs("Refreshed."); } } }))),
       el("p", { class: "meta", text: "Students' answers. Every review and edit is logged under your name, and old versions are kept." }),
       el("p", { id: "sMsg", class: msg ? "meta" : "err", text: msg || "" }),
       el("div", { class: "two" }, mSel, sSel),
       shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
+  }
+
+  // CSV of the submissions currently shown (respects the filters). Opens in Excel with Arabic intact.
+  function exportCsv(list) {
+    if (!list.length) { sErr(new Error("Nothing to export.")); return; }
+    function cell(v) {
+      var t = v === null || v === undefined ? "" : String(v);
+      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;   // stops a student's text from running as a spreadsheet formula
+      return '"' + t.replace(/"/g, '""') + '"';
+    }
+    var rows = [["Student", "Group", "Mission", "Status", "Version", "Answer", "Link", "Has picture", "Host feedback", "First sent", "Last updated"]]
+      .concat(list.map(function (x) {
+        return [x.student, x.group || "", x.mission, (SSTAT[x.status] || SSTAT.new)[0], x.version, x.body || "", x.link || "",
+          x.has_image ? "yes" : "no", x.feedback || "", fmtDT(x.created_at), fmtDT(x.updated_at)];
+      })),
+      csv = "\ufeff" + rows.map(function (r) { return r.map(cell).join(","); }).join("\r\n"),
+      a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: "tedxed-submissions-" + new Date().toISOString().slice(0, 10) + ".csv" });
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
   function logout() {
