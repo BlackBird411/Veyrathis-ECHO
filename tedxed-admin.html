@@ -55,6 +55,10 @@
     .chk{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;color:#ddd}
     .chk input{width:auto}
     .btn.half{width:auto;flex:1}
+    select{width:100%;padding:10px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#fff;font-size:14px}
+    .pre{white-space:pre-wrap;word-break:break-word;margin:8px 0 0;font-size:14px;line-height:1.45;color:#e6e6e6}
+    .pill.warn{background:#8a5a00;color:#fff}
+    .hist{margin-top:8px;padding-top:8px;border-top:1px solid #2a2a2a}
   </style>
 </head>
 <body>
@@ -134,11 +138,12 @@
           el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") }),
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
         el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } })),
-      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" })));
+      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "subs" })));
     loadWindow();
     loadCodes();
     loadMissions();
     loadAgenda();
+    loadSubs();
   }
 
   /* ---------- site window + kill switch ---------- */
@@ -382,6 +387,101 @@
       el("p", { id: "aMsg", class: msg ? "meta" : "err", text: msg || "" }),
       aEditing ? agendaForm() : null,
       list));
+  }
+
+  /* ---------- submissions ---------- */
+  var subs = [], sFilter = { m: "", s: "" }, sOpen = null, sEdit = false, sHist = null;
+  var SSTAT = { new: ["new", "on"], seen: ["seen", ""], needs_work: ["needs work", "warn"], approved: ["approved", "on"] };
+  function sErr(e, btn) {
+    if (btn) btn.disabled = false;
+    if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
+    var m = $("sMsg"); if (m) { m.textContent = e.message; m.className = "err"; }
+  }
+  function loadSubs(msg) {
+    return rpc("tedxed_sub_list", { p_token: tok }).then(function (l) { subs = l || []; drawSubs(msg); }).catch(function (e) { sErr(e); });
+  }
+  function keepFb(x) { var f = $("sFb"); if (f) x.feedback = f.value; }
+  function reviewSub(x, status, btn) {
+    btn.disabled = true;
+    rpc("tedxed_sub_review", { p_token: tok, p_id: x.id, p_status: status, p_feedback: $("sFb").value })
+      .then(function () { return loadSubs("Saved."); }).catch(function (e) { sErr(e, btn); });
+  }
+  function editSub(x, btn) {
+    btn.disabled = true;
+    rpc("tedxed_sub_edit", { p_token: tok, p_id: x.id, p_body: $("sBody").value, p_link: $("sLink").value })
+      .then(function () { sEdit = false; sHist = null; return loadSubs("Edited. The old version is kept in History."); }).catch(function (e) { sErr(e, btn); });
+  }
+  function showHist(x, btn) {
+    btn.disabled = true;
+    rpc("tedxed_sub_versions", { p_token: tok, p_id: x.id })
+      .then(function (l) { sHist = { id: x.id, list: l || [] }; drawSubs(); }).catch(function (e) { sErr(e, btn); });
+  }
+  function linkEl(u) {
+    return /^https?:\/\//i.test(u) ? el("a", { href: u, target: "_blank", rel: "noopener noreferrer", style: "color:#8ab4ff;word-break:break-all", text: u }) : el("span", { text: u });
+  }
+  function subDetail(x) {
+    var fb = el("textarea", { id: "sFb", maxlength: "500", placeholder: "Feedback for the student (required for Needs work)" }), h = null, ed = null,
+      b = function (label, fn) { return el("button", { class: "btn sec", type: "button", text: label, on: { click: function () { fn(this); } } }); };
+    fb.value = x.feedback || "";
+    if (sEdit) {
+      var bd = el("textarea", { id: "sBody", maxlength: "2000" });
+      bd.value = x.body || "";
+      ed = el("div", null, el("label", { text: "Text" }), bd,
+        el("label", { text: "Link" }), el("input", { id: "sLink", type: "text", maxlength: "500", value: x.link || "" }),
+        el("div", { class: "btns", style: "margin-top:10px" },
+          b("Save edit", function (t) { editSub(x, t); }),
+          b("Cancel", function () { keepFb(x); sEdit = false; drawSubs(); })));
+    }
+    if (sHist && sHist.id === x.id) {
+      h = el("div", { style: "margin-top:12px" }, el("label", { text: "History" }));
+      sHist.list.forEach(function (v) {
+        h.appendChild(el("div", { class: "hist" },
+          el("div", { class: "meta", text: "v" + v.version + " · " + v.by_kind + (v.by_name ? " · " + v.by_name : "") + " · " + fmtDT(v.at) }),
+          v.body ? el("p", { class: "pre", text: v.body }) : null,
+          v.link ? el("p", { class: "pre" }, linkEl(v.link)) : null));
+      });
+    }
+    return el("div", { class: "qrbox", style: "text-align:left" },
+      ed || el("div", null, el("p", { class: "pre", text: x.body || "(no text)" }), x.link ? el("p", { class: "pre" }, linkEl(x.link)) : null),
+      el("p", { class: "meta", text: "Version " + x.version + " · sent " + fmtDT(x.created_at) + " · updated " + fmtDT(x.updated_at) }),
+      el("label", { text: "Feedback" }), fb,
+      el("div", { class: "btns", style: "margin-top:10px;flex-wrap:wrap" },
+        b("Seen", function (t) { reviewSub(x, "seen", t); }),
+        b("Needs work", function (t) { reviewSub(x, "needs_work", t); }),
+        b("Approve", function (t) { reviewSub(x, "approved", t); }),
+        b("Save note", function (t) { reviewSub(x, x.status, t); })),
+      el("div", { class: "btns", style: "margin-top:8px" },
+        b("Edit text", function () { keepFb(x); sEdit = true; drawSubs(); }),
+        b("History", function (t) { keepFb(x); showHist(x, t); })),
+      h);
+  }
+  function drawSubs(msg) {
+    var h = $("subs"), list = el("div", null), seen = {},
+      shown = subs.filter(function (x) { return (!sFilter.m || x.mission_id === sFilter.m) && (!sFilter.s || x.status === sFilter.s); }),
+      fresh = subs.filter(function (x) { return x.status === "new"; }).length,
+      mSel = el("select", { on: { change: function () { sFilter.m = this.value; sOpen = null; drawSubs(); } } }, el("option", { value: "", text: "All missions" })),
+      sSel = el("select", { on: { change: function () { sFilter.s = this.value; sOpen = null; drawSubs(); } } }, el("option", { value: "", text: "Any status" }));
+    subs.forEach(function (x) { if (!seen[x.mission_id]) { seen[x.mission_id] = 1; mSel.appendChild(el("option", { value: x.mission_id, text: x.mission })); } });
+    ["new", "seen", "needs_work", "approved"].forEach(function (s) { sSel.appendChild(el("option", { value: s, text: SSTAT[s][0] })); });
+    mSel.value = sFilter.m; sSel.value = sFilter.s;
+    shown.forEach(function (x) {
+      var st = SSTAT[x.status] || SSTAT.new, open = sOpen === x.id;
+      list.appendChild(el("div", { class: "crow" },
+        el("div", null, el("b", { text: x.student }), x.group ? " (" + x.group + ") " : " ", el("span", { class: "pill " + st[1], text: st[0] }),
+          el("div", { class: "meta", text: x.mission + " · " + fmtDT(x.updated_at) }),
+          open ? null : el("div", { class: "meta", text: (x.body || x.link || "").slice(0, 120) })),
+        el("div", { class: "btns" },
+          el("button", { class: "btn sec", type: "button", text: open ? "Close" : "Open", on: { click: function () { sOpen = open ? null : x.id; sEdit = false; sHist = null; drawSubs(); } } }))));
+      if (open) list.appendChild(subDetail(x));
+    });
+    h.textContent = "";
+    h.appendChild(el("div", { class: "sec" },
+      el("div", { class: "row" }, el("h2", { text: "Submissions" + (fresh ? " (" + fresh + " new)" : "") }),
+        el("button", { class: "btn sec", type: "button", text: "Refresh", on: { click: function () { loadSubs("Refreshed."); } } })),
+      el("p", { class: "meta", text: "Students' answers. Every review and edit is logged under your name, and old versions are kept." }),
+      el("p", { id: "sMsg", class: msg ? "meta" : "err", text: msg || "" }),
+      el("div", { class: "two" }, mSel, sSel),
+      shown.length ? list : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
   }
 
   function logout() {
