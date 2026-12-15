@@ -240,6 +240,10 @@
     }
     if (s && s.status === "approved") return box;
     if (late) return s ? box : null;
+    if (s && s.status !== "needs_work") {   // a sent answer is locked; only a host can reopen it (Needs work)
+      box.appendChild(el("p", { class: "meta", text: "Sent. Your answer is locked." }));
+      return box;
+    }
     if (openId !== m.id) {
       box.appendChild(el("button", { class: "btn sec", type: "button", text: s ? "Edit and resend" : "Answer this mission", on: { click: function () { openId = m.id; drawHome(); } } }));
       return box;
