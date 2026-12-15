@@ -51,6 +51,15 @@
     .cards .item{margin-top:0}
     .cards .meta{grid-column:1/-1}
     body.home #app>div>.btn.sec{width:auto;padding:10px 20px;margin-top:18px}
+    @media (min-width:900px){
+      body:not(.home) .brand img{width:380px}
+      body:not(.home) main{gap:26px}
+      body:not(.home) #app{max-width:600px}
+      body:not(.home) .card{padding:30px}
+      body:not(.home) h1{font-size:30px}
+      body:not(.home) .meta{font-size:17px}
+      body:not(.home) input,body:not(.home) .btn{font-size:18px}
+    }
     .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
     .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
