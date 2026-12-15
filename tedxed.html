@@ -100,8 +100,8 @@
   }
   function canRemember() { try { localStorage.setItem("tedxed_x", "1"); localStorage.removeItem("tedxed_x"); return true; } catch (e) { return false; } }
 
-  function drawWelcome(name) {
-    show(el("div", { class: "card" }, el("h1", { text: "You're in, " + name + "!" }),
+    function drawWelcome(name, back) {
+    show(el("div", { class: "card" }, el("h1", { text: (back ? "Welcome back, " : "You're in, ") + name + "!" }),
       el("p", { class: "meta", text: "This phone is saved. Missions and the agenda are coming soon." })));
   }
   function drawJoin(code) {
@@ -121,10 +121,25 @@
       canRemember() ? null : el("p", { class: "meta", text: "Private browsing is on, so this phone will not be remembered." })));
   }
 
+    function savedToken() { try { return localStorage.getItem(KEY) || memTok; } catch (e) { return memTok; } }
+  function drawRemoved() {
+    show(el("div", { class: "card" }, el("h1", { text: "This phone was removed" }),
+      el("p", { class: "meta", text: "Ask your host to let you back in." }),
+      el("button", { class: "btn", type: "button", text: "Check again", on: { click: function () { start(); } } })));
+  }
+
   function start() {
     rpc("tedxed_site_status").then(function (s) {
-      var code = joinCode();
-      if (s.state !== "open") drawClosed(s); else if (code) drawJoin(code); else drawScan();
+      if (s.state !== "open") { drawClosed(s); return; }
+      var code = joinCode(), t = savedToken();
+      function newPhone() { if (code) drawJoin(code); else drawScan(); }
+      if (!t) { newPhone(); return; }
+      return rpc("tedxed_me", { p_token: t }).then(function (m) {
+        if (m.ok) { if (code) history.replaceState(null, "", location.pathname); drawWelcome(m.name, true); }
+        else if (m.reason === "removed") drawRemoved();
+        else if (m.reason === "closed") drawClosed({ state: "closed" });
+        else newPhone();
+      });
     }).catch(function (e) { drawMsg(e.message); });
   }
   window.addEventListener("hashchange", start);
