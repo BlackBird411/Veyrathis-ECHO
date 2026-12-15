@@ -59,6 +59,7 @@
     .pre{white-space:pre-wrap;word-break:break-word;margin:8px 0 0;font-size:14px;line-height:1.45;color:#e6e6e6}
     .pill.warn{background:#8a5a00;color:#fff}
     .hist{margin-top:8px;padding-top:8px;border-top:1px solid #2a2a2a}
+    .pic{display:none;max-width:100%;max-height:360px;border-radius:9px;margin-top:8px;background:#0f0f0f}
   </style>
 </head>
 <body>
@@ -416,11 +417,28 @@
     rpc("tedxed_sub_versions", { p_token: tok, p_id: x.id })
       .then(function (l) { sHist = { id: x.id, list: l || [] }; drawSubs(); }).catch(function (e) { sErr(e, btn); });
   }
+  // the picture is fetched only when a submission is opened, once per version
+  var sImg = {};
+  function fetchSubImg(x) {
+    var key = x.id + ":" + x.version;
+    if (sImg[key] || sImg["busy" + key]) return;
+    sImg["busy" + key] = true;
+    rpc("tedxed_sub_image", { p_token: tok, p_id: x.id }).then(function (r) {
+      sImg["busy" + key] = false;
+      if (r && r.data) { sImg[key] = r.data; var e = $("simg"); if (e) { e.src = r.data; e.style.display = "block"; } }
+    }).catch(function (e) { sImg["busy" + key] = false; sErr(e); });
+  }
+  function removeSubImg(x, btn) {
+    if (!confirm("Remove this picture? The student's text stays. This is logged under your name.")) return;
+    btn.disabled = true;
+    rpc("tedxed_sub_image_remove", { p_token: tok, p_id: x.id })
+      .then(function () { delete sImg[x.id + ":" + x.version]; return loadSubs("Picture removed."); }).catch(function (e) { sErr(e, btn); });
+  }
   function linkEl(u) {
     return /^https?:\/\//i.test(u) ? el("a", { href: u, target: "_blank", rel: "noopener noreferrer", style: "color:#8ab4ff;word-break:break-all", text: u }) : el("span", { text: u });
   }
   function subDetail(x) {
-    var fb = el("textarea", { id: "sFb", maxlength: "500", placeholder: "Feedback for the student (required for Needs work)" }), h = null, ed = null,
+    var fb = el("textarea", { id: "sFb", maxlength: "500", placeholder: "Feedback for the student (required for Needs work)" }), h = null, ed = null, pic = null,
       b = function (label, fn) { return el("button", { class: "btn sec", type: "button", text: label, on: { click: function () { fn(this); } } }); };
     fb.value = x.feedback || "";
     if (sEdit) {
@@ -438,11 +456,17 @@
         h.appendChild(el("div", { class: "hist" },
           el("div", { class: "meta", text: "v" + v.version + " · " + v.by_kind + (v.by_name ? " · " + v.by_name : "") + " · " + fmtDT(v.at) }),
           v.body ? el("p", { class: "pre", text: v.body }) : null,
-          v.link ? el("p", { class: "pre" }, linkEl(v.link)) : null));
+          v.link ? el("p", { class: "pre" }, linkEl(v.link)) : null,
+          v.image ? el("p", { class: "meta", text: "(had a picture)" }) : null));
       });
+    }
+    if (x.has_image) {
+      pic = el("img", { id: "simg", class: "pic", alt: "Student picture" });
+      if (sImg[x.id + ":" + x.version]) { pic.src = sImg[x.id + ":" + x.version]; pic.style.display = "block"; } else fetchSubImg(x);
     }
     return el("div", { class: "qrbox", style: "text-align:left" },
       ed || el("div", null, el("p", { class: "pre", text: x.body || "(no text)" }), x.link ? el("p", { class: "pre" }, linkEl(x.link)) : null),
+      pic,
       el("p", { class: "meta", text: "Version " + x.version + " · sent " + fmtDT(x.created_at) + " · updated " + fmtDT(x.updated_at) }),
       el("label", { text: "Feedback" }), fb,
       el("div", { class: "btns", style: "margin-top:10px;flex-wrap:wrap" },
@@ -452,7 +476,8 @@
         b("Save note", function (t) { reviewSub(x, x.status, t); })),
       el("div", { class: "btns", style: "margin-top:8px" },
         b("Edit text", function () { keepFb(x); sEdit = true; drawSubs(); }),
-        b("History", function (t) { keepFb(x); showHist(x, t); })),
+        b("History", function (t) { keepFb(x); showHist(x, t); }),
+        x.has_image ? b("Remove picture", function (t) { removeSubImg(x, t); }) : null),
       h);
   }
   function drawSubs(msg) {
@@ -468,8 +493,8 @@
       var st = SSTAT[x.status] || SSTAT.new, open = sOpen === x.id;
       list.appendChild(el("div", { class: "crow" },
         el("div", null, el("b", { text: x.student }), x.group ? " (" + x.group + ") " : " ", el("span", { class: "pill " + st[1], text: st[0] }),
-          el("div", { class: "meta", text: x.mission + " · " + fmtDT(x.updated_at) }),
-          open ? null : el("div", { class: "meta", text: (x.body || x.link || "").slice(0, 120) })),
+          el("div", { class: "meta", text: x.mission + " · " + fmtDT(x.updated_at) + (x.has_image ? " · picture" : "") }),
+          open ? null : el("div", { class: "meta", text: (x.body || x.link || (x.has_image ? "(picture only)" : "")).slice(0, 120) })),
         el("div", { class: "btns" },
           el("button", { class: "btn sec", type: "button", text: open ? "Close" : "Open", on: { click: function () { sOpen = open ? null : x.id; sEdit = false; sHist = null; drawSubs(); } } }))));
       if (open) list.appendChild(subDetail(x));
