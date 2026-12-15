@@ -35,6 +35,14 @@
     .pre{white-space:pre-wrap;word-break:break-word;margin:8px 0 0;font-size:15px;line-height:1.45;color:#e6e6e6}
     .when{color:#9a9a9a;font-size:13px;margin:0}
     .when.late{color:#ff7b72}
+    textarea{width:100%;min-height:90px;padding:12px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#fff;font-size:16px;font-family:inherit;resize:vertical}
+    textarea:focus{outline:2px solid var(--red);border-color:var(--red)}
+    .sub{margin-top:12px;padding-top:12px;border-top:1px solid #2a2a2a}
+    .sub .err{min-height:0}
+    .chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:#262626;color:#ddd}
+    .chip.ok{background:#1f6f3a;color:#fff}
+    .chip.warn{background:#8a5a00;color:#fff}
+    .fb{margin:8px 0 0;padding:10px;border-radius:9px;background:#0f0f0f;border-left:3px solid var(--red);font-size:14px;white-space:pre-wrap;word-break:break-word}
     .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
     .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
@@ -115,7 +123,7 @@
     var t = savedToken();
     memTok = null;
     try { localStorage.removeItem(KEY); localStorage.removeItem("tedxed_c"); } catch (e) {}
-    stopPoll(); content = null;
+    stopPoll(); content = null; drafts = {}; rids = {}; openId = null; sending = null; subErr = {};
     if (t) rpc("tedxed_leave", { p_token: t }).catch(function () {});
     history.replaceState(null, "", location.pathname);
     drawScan();
@@ -149,11 +157,124 @@
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden && pollT) poll(); });
 
+  /* ---------- submissions ---------- */
+  var drafts = {}, rids = {}, openId = null, sending = null, subErr = {};
+  var STAT = { new: ["Sent", ""], seen: ["Seen", ""], needs_work: ["Needs work", "warn"], approved: ["Approved", "ok"] };
+  function newRid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+  function subOf(mid) {
+    var r = null; ((content && content.subs) || []).forEach(function (s) { if (s.mission_id === mid) r = s; }); return r;
+  }
+  function sendSub(m) {
+    var d = drafts[m.id] || {}, rid = rids[m.id] || (rids[m.id] = newRid());   // same rid on retry, so no duplicates
+    sending = m.id; subErr[m.id] = ""; drawHome();
+    rpc("tedxed_submit", { p_token: savedToken(), p_mission: m.id, p_body: d.body || "", p_link: d.link || "", p_rid: rid }).then(function (r) {
+      sending = null;
+      if (!r.ok && r.reason) return gate(r.reason);
+      if (!r.ok) { subErr[m.id] = r.error || "Could not send."; return drawHome(); }
+      content.subs = (content.subs || []).filter(function (s) { return s.mission_id !== m.id; }).concat([r.sub]);
+      delete drafts[m.id]; delete rids[m.id]; openId = null; cacheSave(content); drawHome(); loadContent();
+    }).catch(function () {
+      sending = null; subErr[m.id] = "No connection. Your answer is kept here. Tap Send to try again."; drawHome();
+    });
+  }
+  function subBox(m, late) {
+    var s = subOf(m.id), st = s ? (STAT[s.status] || STAT.new) : null, box = el("div", { class: "sub" });
+    if (s) {
+      box.appendChild(el("span", { class: "chip " + st[1], text: st[0] }));
+      if (s.body) box.appendChild(el("p", { class: "pre", text: s.body }));
+      if (s.link) box.appendChild(/^https?:\/\//i.test(s.link)
+        ? el("p", { class: "pre" }, el("a", { href: s.link, target: "_blank", rel: "noopener noreferrer", style: "color:#8ab4ff", text: s.link }))
+        : el("p", { class: "pre", text: s.link }));
+      if (s.feedback) box.appendChild(el("p", { class: "fb", text: "Host: " + s.feedback }));
+    }
+    if (s && s.status === "approved") return box;
+    if (late) return s ? box : null;
+    if (openId !== m.id) {
+      box.appendChild(el("button", { class: "btn sec", type: "button", text: s ? "Edit and resend" : "Answer this mission", on: { click: function () { openId = m.id; drawHome(); } } }));
+      return box;
+    }
+    var d = drafts[m.id] || (drafts[m.id] = { body: s ? s.body : "", link: (s && s.link) || "" }), busy = sending === m.id,
+      ta = el("textarea", { maxlength: "2000", placeholder: "Write your answer" }),
+      ln = el("input", { type: "url", maxlength: "500", placeholder: "https://... (optional link)" });
+    ta.value = d.body; ln.value = d.link;
+    ta.addEventListener("input", function () { d.body = ta.value; });
+    ln.addEventListener("input", function () { d.link = ln.value; });
+    box.appendChild(el("label", { text: "Your answer" })); box.appendChild(ta);
+    box.appendChild(el("label", { text: "Link (optional)" })); box.appendChild(ln);
+    if (subErr[m.id]) box.appendChild(el("p", { class: "err", text: subErr[m.id] }));
+    box.appendChild(el("button", { class: "btn", type: "button", disabled: busy, text: busy ? "Sending..." : "Send", on: { click: function () { sendSub(m); } } }));
+    box.appendChild(el("button", { class: "btn sec", type: "button", disabled: busy, text: "Cancel", on: { click: function () {
+      delete drafts[m.id]; delete rids[m.id]; subErr[m.id] = ""; openId = null; drawHome();
+    } } }));
+    return box;
+  }
+  /* ---------- submissions ---------- */
+  var drafts = {}, rids = {}, openId = null, sending = null, subErr = {};
+  var STAT = { new: ["Sent", ""], seen: ["Seen", ""], needs_work: ["Needs work", "warn"], approved: ["Approved", "ok"] };
+  function newRid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+  function subOf(mid) {
+    var r = null; ((content && content.subs) || []).forEach(function (s) { if (s.mission_id === mid) r = s; }); return r;
+  }
+  function sendSub(m) {
+    var d = drafts[m.id] || {}, rid = rids[m.id] || (rids[m.id] = newRid());   // same rid on retry, so no duplicates
+    sending = m.id; subErr[m.id] = ""; drawHome();
+    rpc("tedxed_submit", { p_token: savedToken(), p_mission: m.id, p_body: d.body || "", p_link: d.link || "", p_rid: rid }).then(function (r) {
+      sending = null;
+      if (!r.ok && r.reason) return gate(r.reason);
+      if (!r.ok) { subErr[m.id] = r.error || "Could not send."; return drawHome(); }
+      content.subs = (content.subs || []).filter(function (s) { return s.mission_id !== m.id; }).concat([r.sub]);
+      delete drafts[m.id]; delete rids[m.id]; openId = null; cacheSave(content); drawHome(); loadContent();
+    }).catch(function () {
+      sending = null; subErr[m.id] = "No connection. Your answer is kept here. Tap Send to try again."; drawHome();
+    });
+  }
+  function subBox(m, late) {
+    var s = subOf(m.id), st = s ? (STAT[s.status] || STAT.new) : null, box = el("div", { class: "sub" });
+    if (s) {
+      box.appendChild(el("span", { class: "chip " + st[1], text: st[0] }));
+      if (s.body) box.appendChild(el("p", { class: "pre", text: s.body }));
+      if (s.link) box.appendChild(/^https?:\/\//i.test(s.link)
+        ? el("p", { class: "pre" }, el("a", { href: s.link, target: "_blank", rel: "noopener noreferrer", style: "color:#8ab4ff", text: s.link }))
+        : el("p", { class: "pre", text: s.link }));
+      if (s.feedback) box.appendChild(el("p", { class: "fb", text: "Host: " + s.feedback }));
+    }
+    if (s && s.status === "approved") return box;
+    if (late) return s ? box : null;
+    if (openId !== m.id) {
+      box.appendChild(el("button", { class: "btn sec", type: "button", text: s ? "Edit and resend" : "Answer this mission", on: { click: function () { openId = m.id; drawHome(); } } }));
+      return box;
+    }
+    var d = drafts[m.id] || (drafts[m.id] = { body: s ? s.body : "", link: (s && s.link) || "" }), busy = sending === m.id,
+      ta = el("textarea", { maxlength: "2000", placeholder: "Write your answer" }),
+      ln = el("input", { type: "url", maxlength: "500", placeholder: "https://... (optional link)" });
+    ta.value = d.body; ln.value = d.link;
+    ta.addEventListener("input", function () { d.body = ta.value; });
+    ln.addEventListener("input", function () { d.link = ln.value; });
+    box.appendChild(el("label", { text: "Your answer" })); box.appendChild(ta);
+    box.appendChild(el("label", { text: "Link (optional)" })); box.appendChild(ln);
+    if (subErr[m.id]) box.appendChild(el("p", { class: "err", text: subErr[m.id] }));
+    box.appendChild(el("button", { class: "btn", type: "button", disabled: busy, text: busy ? "Sending..." : "Send", on: { click: function () { sendSub(m); } } }));
+    box.appendChild(el("button", { class: "btn sec", type: "button", disabled: busy, text: "Cancel", on: { click: function () {
+      delete drafts[m.id]; delete rids[m.id]; subErr[m.id] = ""; openId = null; drawHome();
+    } } }));
+    return box;
+  }
   function missionCard(m) {
     var late = m.due_at && Date.now() + skew > Date.parse(m.due_at);
     return el("div", { class: "card item" }, el("h2", { text: m.title }),
       m.due_at ? el("p", { class: "when" + (late ? " late" : ""), text: late ? "Deadline passed" : "Due " + cairo(m.due_at, { dateStyle: "medium", timeStyle: "short" }) }) : null,
-      m.body ? el("p", { class: "pre", text: m.body }) : null);
+      m.body ? el("p", { class: "pre", text: m.body }) : null,
+      subBox(m, late));
   }
   function agendaCard(a) {
     var t = cairo(a.starts_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
