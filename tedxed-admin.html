@@ -50,6 +50,11 @@
     .qrbox{margin-top:14px;background:#0f0f0f;border:1px solid #333;border-radius:12px;padding:14px;text-align:center}
     .qr{width:min(280px,70vw);height:auto;image-rendering:pixelated;background:#fff;padding:10px;border-radius:8px}
     code{display:block;word-break:break-all;color:#bdbdbd;font-size:12px;margin:8px 0}
+    textarea{width:100%;min-height:110px;padding:12px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#fff;font-size:16px;font-family:inherit;resize:vertical}
+    textarea:focus{outline:2px solid var(--red);border-color:var(--red)}
+    .chk{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;color:#ddd}
+    .chk input{width:auto}
+    .btn.half{width:auto;flex:1}
   </style>
 </head>
 <body>
@@ -129,9 +134,10 @@
           el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") }),
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
         el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } })),
-      el("div", { id: "win" }), el("div", { id: "codes" })));
+      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" })));
     loadWindow();
     loadCodes();
+    loadMissions();
   }
 
   /* ---------- site window + kill switch ---------- */
@@ -244,6 +250,74 @@
       go,
       el("p", { id: "codeMsg", class: msg ? "meta" : "err", text: msg || "" }),
       cur ? qrPanel(cur) : null,
+      list));
+  }
+
+  /* ---------- missions ---------- */
+  var missions = [], editing = null;
+  function mErr(e, btn) {
+    if (btn) btn.disabled = false;
+    if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
+    var m = $("mMsg"); if (m) { m.textContent = e.message; m.className = "err"; }
+  }
+  function loadMissions(msg) {
+    return rpc("tedxed_mission_list", { p_token: tok }).then(function (l) { missions = l || []; drawMissions(msg); }).catch(function (e) { mErr(e); });
+  }
+  function mState(m) {
+    if (m.deleted) return ["deleted", "off"];
+    if (!m.published) return ["draft", ""];
+    if (m.release_at && new Date(m.release_at) > new Date()) return ["scheduled", ""];
+    return ["live", "on"];
+  }
+  function saveMission(btn) {
+    btn.disabled = true;
+    rpc("tedxed_mission_save", { p_token: tok, p_id: editing === "new" ? null : editing, p_title: $("mTitle").value, p_body: $("mBody").value,
+      p_release_at: fromInput($("mRel").value), p_due_at: fromInput($("mDue").value), p_published: $("mPub").checked })
+      .then(function () { editing = null; return loadMissions("Saved."); }).catch(function (e) { mErr(e, btn); });
+  }
+  function deleteMission(m, del, btn) {
+    if (del && !confirm("Delete this mission? You can undo it from the list.")) return;
+    btn.disabled = true;
+    rpc("tedxed_mission_delete", { p_token: tok, p_id: m.id, p_deleted: del })
+      .then(function () { return loadMissions(del ? "Deleted. Press Undo to bring it back." : "Restored."); }).catch(function (e) { mErr(e, btn); });
+  }
+  function missionForm() {
+    var cur = {}, pub;
+    if (editing !== "new") missions.forEach(function (m) { if (m.id === editing) cur = m; });
+    pub = el("input", { id: "mPub", type: "checkbox" }); pub.checked = !!cur.published;
+    var rel = el("input", { id: "mRel", type: "datetime-local" }), due = el("input", { id: "mDue", type: "datetime-local" }),
+      body = el("textarea", { id: "mBody", maxlength: "4000", placeholder: "What should the students do?" });
+    rel.value = toInput(cur.release_at); due.value = toInput(cur.due_at); body.value = cur.body || "";
+    return el("div", { class: "qrbox", style: "text-align:left" },
+      el("label", { text: "Title" }), el("input", { id: "mTitle", type: "text", maxlength: "80", value: cur.title || "", placeholder: "e.g. Draw your big idea" }),
+      el("label", { text: "Instructions" }), body,
+      el("div", { class: "two" },
+        el("div", null, el("label", { text: "Unlocks (optional)" }), rel),
+        el("div", null, el("label", { text: "Deadline (optional)" }), due)),
+      el("label", { class: "chk" }, pub, "Published (students can see it)"),
+      el("div", { class: "btns", style: "margin-top:14px" },
+        el("button", { class: "btn half", type: "button", text: "Save", on: { click: function () { saveMission(this); } } }),
+        el("button", { class: "btn sec", type: "button", text: "Cancel", on: { click: function () { editing = null; drawMissions(); } } })));
+  }
+  function drawMissions(msg) {
+    var h = $("missions"), list = el("div", null);
+    missions.forEach(function (m) {
+      var st = mState(m);
+      list.appendChild(el("div", { class: "crow" },
+        el("div", null, el("b", { text: m.title }), " ", el("span", { class: "pill " + st[1], text: st[0] }),
+          el("div", { class: "meta", text: m.due_at ? "Due " + fmtDT(m.due_at) : "No deadline" })),
+        el("div", { class: "btns" },
+          m.deleted ? null : el("button", { class: "btn sec", type: "button", text: "Edit", on: { click: function () { editing = m.id; drawMissions(); } } }),
+          m.deleted ? null : el("button", { class: "btn sec", type: "button", text: "Delete", on: { click: function () { deleteMission(m, true, this); } } }),
+          m.deleted ? el("button", { class: "btn sec", type: "button", text: "Undo", on: { click: function () { deleteMission(m, false, this); } } }) : null)));
+    });
+    h.textContent = "";
+    h.appendChild(el("div", { class: "sec" },
+      el("div", { class: "row" }, el("h2", { text: "Missions" }),
+        editing ? null : el("button", { class: "btn sec", type: "button", text: "New mission", on: { click: function () { editing = "new"; drawMissions(); } } })),
+      el("p", { class: "meta", text: "Drafts are hidden from students. Published missions appear when they unlock." }),
+      el("p", { id: "mMsg", class: msg ? "meta" : "err", text: msg || "" }),
+      editing ? missionForm() : null,
       list));
   }
 
