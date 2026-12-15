@@ -27,6 +27,14 @@
     .btn{width:100%;margin-top:16px;padding:13px;border:0;border-radius:9px;background:var(--red);color:#fff;font-weight:800;font-size:15px;cursor:pointer}
     .btn:disabled{opacity:.5;cursor:wait}
     .btn.sec{background:#262626;color:#ddd;font-weight:700}
+    .tabs{display:flex;gap:6px;margin-top:12px}
+    .tabs button{flex:1;padding:10px;border-radius:9px;border:1px solid #333;background:#0f0f0f;color:#bdbdbd;font-weight:700;font-size:14px;cursor:pointer}
+    .tabs button.on{background:var(--red);border-color:var(--red);color:#fff}
+    .item{margin-top:10px}
+    .item h2{font-size:17px;margin:0 0 4px}
+    .pre{white-space:pre-wrap;word-break:break-word;margin:8px 0 0;font-size:15px;line-height:1.45;color:#e6e6e6}
+    .when{color:#9a9a9a;font-size:13px;margin:0}
+    .when.late{color:#ff7b72}
     .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
     .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
@@ -106,15 +114,72 @@
     if (!confirm("Sign this phone out? To get back in you will need to scan the QR again.")) return;
     var t = savedToken();
     memTok = null;
-    try { localStorage.removeItem(KEY); } catch (e) {}
+    try { localStorage.removeItem(KEY); localStorage.removeItem("tedxed_c"); } catch (e) {}
+    stopPoll(); content = null;
     if (t) rpc("tedxed_leave", { p_token: t }).catch(function () {});
     history.replaceState(null, "", location.pathname);
     drawScan();
   }
+  /* ---------- home: missions + agenda ---------- */
+  var POLL_MS = 45000, content = null, ver = null, skew = 0, tab = "missions", who = null, offline = false, pollT = null;
+  function stopPoll() { if (pollT) { clearInterval(pollT); pollT = null; } }
+  function cacheSave(c) { try { localStorage.setItem("tedxed_c", JSON.stringify(Object.assign({ name: who && who.name }, c))); } catch (e) {} }
+  function cacheLoad() { try { return JSON.parse(localStorage.getItem("tedxed_c")); } catch (e) { return null; } }
+  function cairo(iso, o) { o.timeZone = "Africa/Cairo"; return new Date(iso).toLocaleString([], o); }
+  function gate(reason) {
+    stopPoll();
+    if (reason === "removed") drawRemoved(); else if (reason === "closed") drawClosed({ state: "closed" }); else start();
+  }
+  function loadContent() {
+    return rpc("tedxed_content", { p_token: savedToken() }).then(function (c) {
+      if (!c.ok) return gate(c.reason);
+      ver = c.ver; skew = Date.parse(c.now) - Date.now(); content = c; offline = false; cacheSave(c); drawHome();
+    }).catch(function () {
+      offline = true;
+      if (content) drawHome(); else { stopPoll(); drawMsg("Connection problem. Try again."); }
+    });
+  }
+  function poll() {
+    if (document.hidden) return;
+    rpc("tedxed_ver", { p_token: savedToken() }).then(function (v) {
+      if (!v.ok) return gate(v.reason);
+      if (v.ver !== ver) return loadContent();
+      if (offline) { offline = false; drawHome(); }
+    }).catch(function () { if (!offline) { offline = true; if (content) drawHome(); } });
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && pollT) poll(); });
+
+  function missionCard(m) {
+    var late = m.due_at && Date.now() + skew > Date.parse(m.due_at);
+    return el("div", { class: "card item" }, el("h2", { text: m.title }),
+      m.due_at ? el("p", { class: "when" + (late ? " late" : ""), text: late ? "Deadline passed" : "Due " + cairo(m.due_at, { dateStyle: "medium", timeStyle: "short" }) }) : null,
+      m.body ? el("p", { class: "pre", text: m.body }) : null);
+  }
+  function agendaCard(a) {
+    var t = cairo(a.starts_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    if (a.ends_at) t += " to " + cairo(a.ends_at, { hour: "numeric", minute: "2-digit" });
+    return el("div", { class: "card item" }, el("h2", { text: a.title }),
+      el("p", { class: "when", text: t + (a.place ? " · " + a.place : "") }),
+      a.detail ? el("p", { class: "pre", text: a.detail }) : null);
+  }
+  function drawHome() {
+    var c = content, items = tab === "missions" ? c.missions : c.agenda, box = el("div", null);
+    function tb(t, label, n) { return el("button", { type: "button", class: tab === t ? "on" : "", text: label + " (" + n + ")", on: { click: function () { tab = t; drawHome(); } } }); }
+    items.forEach(function (x) { box.appendChild(tab === "missions" ? missionCard(x) : agendaCard(x)); });
+    if (!items.length) box.appendChild(el("p", { class: "meta", style: "text-align:center", text: tab === "missions" ? "No missions yet. Check back soon!" : "The agenda is not ready yet." }));
+    show(el("div", null,
+      el("div", { class: "card" }, el("h1", { text: (who.back ? "Welcome back, " : "You're in, ") + who.name + "!" }),
+        offline ? el("p", { class: "err", text: "No connection. Showing the last saved version." }) : null,
+        el("div", { class: "tabs" }, tb("missions", "Missions", c.missions.length), tb("agenda", "Agenda", c.agenda.length))),
+      box,
+      el("button", { class: "btn sec", type: "button", text: "Not " + who.name + "?", on: { click: notMe } })));
+  }
   function drawWelcome(name, back) {
-    show(el("div", { class: "card" }, el("h1", { text: (back ? "Welcome back, " : "You're in, ") + name + "!" }),
-      el("p", { class: "meta", text: "This phone is saved. Missions and the agenda are coming soon." }),
-      el("button", { class: "btn sec", type: "button", text: "Not " + name + "?", on: { click: notMe } })));
+    who = { name: name, back: back };
+    stopPoll(); content = cacheLoad(); offline = false; ver = content && content.ver;
+    if (content) drawHome(); else show(el("div", { class: "card" }, el("h1", { text: "Hi, " + name + "!" }), el("p", { class: "meta", text: "Loading your missions..." })));
+    loadContent();
+    pollT = setInterval(poll, POLL_MS);
   }
   function drawJoin(code) {
     var name = el("input", { id: "jName", type: "text", maxlength: "30", autocomplete: "given-name", placeholder: "e.g. Sam" }),
@@ -152,7 +217,11 @@
         else if (m.reason === "closed") drawClosed({ state: "closed" });
         else newPhone();
       });
-    }).catch(function (e) { drawMsg(e.message); });
+    }).catch(function (e) {
+      var c = savedToken() && cacheLoad();
+      if (c && c.name && !joinCode()) drawWelcome(c.name, true);   // no Wi-Fi: show the last saved missions
+      else drawMsg(e.message);
+    });
   }
   window.addEventListener("hashchange", start);
   start();
