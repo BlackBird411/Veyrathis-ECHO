@@ -125,31 +125,82 @@
   function saveTok(t) { try { if (t) sessionStorage.setItem("tedxed_t", t); else sessionStorage.removeItem("tedxed_t"); } catch (e) {} }
   function loadTok() { try { return sessionStorage.getItem("tedxed_t"); } catch (e) { return null; } }
 
-  function drawLogin(msg) {
-    var app = $("app"), f1 = null, f2, err = el("p", { class: "err", text: msg || "" }), go = el("button", { class: "btn", type: "button", text: "Sign in" });
-       app.textContent = "";
+   function drawLogin(msg) {
+    var app = $("app"), member = mode === "member", f1 = null, f2, f3 = null, f4 = null, creating = false, busy = false,
+      err = el("p", { class: "err", text: msg || "" }), extra = el("div", null), pinLab,
+      go = el("button", { class: "btn", type: "button", text: "Sign in" });
+    app.textContent = "";
     document.body.className = "";
-    if (mode === "member") {
-      f1 = el("input", { type: "text", inputmode: "numeric", autocomplete: "username", placeholder: "University ID" });
-      f2 = el("input", { type: "password", inputmode: "numeric", autocomplete: "current-password", placeholder: "Chat PIN" });
-    } else {
-      f2 = el("input", { type: "password", autocomplete: "current-password", placeholder: "Board password" });
+    function enter(e) { if (e.key === "Enter") submit(); }
+    function secret(ph, ac, num) {
+      return el("input", { type: "password", inputmode: num ? "numeric" : null, autocomplete: ac, placeholder: ph, on: { keydown: enter } });
     }
+    if (member) {
+      f1 = el("input", { type: "text", inputmode: "numeric", autocomplete: "username", placeholder: "University ID",
+        on: { keydown: enter, input: function () { if (creating) signInMode(); } } });
+      f2 = secret("Chat PIN", "current-password", true);
+    } else {
+      f2 = secret("Board password", "current-password", false);
+    }
+    pinLab = el("label", { text: member ? "PIN" : "Password" });
     function tab(m, t) { return el("button", { type: "button", class: mode === m ? "on" : "", text: t, on: { click: function () { mode = m; drawLogin(); } } }); }
-    function submit() {
-      var body = mode === "member" ? { p_id: f1.value, p_pin: f2.value } : { p_password: f2.value };
-      go.disabled = true; err.textContent = "";
-      rpc("tedxed_staff_login", body).then(function (r) {
-        if (r && r.error) { go.disabled = false; err.textContent = r.error; return; }
+    function fail(m) { busy = false; go.disabled = false; err.textContent = m; }
+    // no PIN yet: the same form turns into "create your PIN" (it is the same PIN the club chat uses)
+    function setupMode() {
+      creating = true; busy = false; go.disabled = false; go.textContent = "Create PIN and sign in";
+      pinLab.textContent = "New PIN";
+      f2.value = ""; f2.placeholder = "4 to 8 digits"; f2.setAttribute("autocomplete", "new-password");
+      f4 = secret("Type it again", "new-password", true);
+      f3 = secret("Ask your head if you don't have it", "off", false);
+      extra.textContent = "";
+      extra.appendChild(el("label", { text: "Repeat new PIN" })); extra.appendChild(f4);
+      extra.appendChild(el("label", { text: "Member password" })); extra.appendChild(f3);
+      extra.appendChild(el("p", { class: "meta", text: "You don't have a PIN yet. Create one now. It also works for the club chat." }));
+    }
+    function signInMode() {
+      creating = false; go.textContent = "Sign in"; pinLab.textContent = "PIN"; err.textContent = "";
+      f2.value = ""; f2.placeholder = "Chat PIN"; f2.setAttribute("autocomplete", "current-password"); extra.textContent = "";
+    }
+    function signIn(body, created) {
+      return rpc("tedxed_staff_login", body).then(function (r) {
+        if (r && r.error) {
+          if (created) { drawLogin("Your PIN was created. " + r.error); return; }
+          fail(r.error); return;
+        }
         tok = r.token; saveTok(tok); drawDash(r.me);
-      }).catch(function (e) { go.disabled = false; err.textContent = e.message; });
+      });
+    }
+    function createPin() {
+      var id = f1.value, pin = f2.value;
+      if (!/^[0-9]{4,8}$/.test(pin)) return fail("Choose a PIN of 4 to 8 digits.");
+      if (pin !== f4.value) return fail("The two PINs don't match.");
+      if (!f3.value) return fail("Enter the member password.");
+      return rpc("chat_member_setup", { p_id: id, p_member_password: f3.value, p_pin: pin }).then(function (r) {
+        if (r && r.error) return fail(r.error);
+        rpc("chat_logout", { p_token: r.token }).catch(function () {});   // setup opens its own session; sign in the normal TEDxED way
+        return signIn({ p_id: id, p_pin: pin }, true);
+      });
+    }
+    function checkThenSignIn() {
+      return rpc("chat_member_check", { p_id: f1.value }).then(function (c) {
+        if (c.error) return fail(c.error);
+        if (c.status === "setup") return setupMode();
+        if (!f2.value) return fail("Enter your PIN.");
+        return signIn({ p_id: f1.value, p_pin: f2.value });
+      });
+    }
+    function submit() {
+      if (busy) return;
+      busy = true; go.disabled = true; err.textContent = "";
+      var p = !member ? signIn({ p_password: f2.value }) : (creating ? createPin() : checkThenSignIn());
+      if (p) p.catch(function (e) { fail(e.message); });
     }
     go.addEventListener("click", submit);
-    f2.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
     app.appendChild(el("div", { class: "card" },
       el("div", { class: "tabs" }, tab("member", "Member"), tab("board", "Board")),
-      f1 ? el("label", { text: "University ID" }) : null, f1,
-      el("label", { text: mode === "member" ? "PIN" : "Password" }), f2, go, err));
+      member ? el("label", { text: "University ID" }) : null, f1,
+      pinLab, f2, extra, go, err,
+      member ? el("p", { class: "meta", text: "First time? Type your University ID and press Sign in." }) : null));
   }
 
   function drawDash(me) {
