@@ -562,12 +562,54 @@
     rpc("tedxed_student_merge", { p_token: tok, p_from: s.id, p_into: t.id })
       .then(function () { stOpen = null; return loadStudents("Merged " + s.name + " into " + t.name + "."); }).catch(function (e) { stErr(e, btn); });
   }
+  function relinkUrl(code) { return location.origin + "/tedxed#r=" + code; }
+  function stBlock(s, block, btn) {
+    if (block && !confirm("Remove " + s.name + "? Their phones stop working right away. Their answers stay, and you can allow them back.")) return;
+    btn.disabled = true;
+    rpc("tedxed_student_block", { p_token: tok, p_id: s.id, p_blocked: block })
+      .then(function () { if (block && stOpen && stOpen.id === s.id) stOpen = null; return loadStudents(block ? s.name + " was removed." : s.name + " is allowed back. Give them a re-link QR if their phone was signed out."); })
+      .catch(function (e) { stErr(e, btn); });
+  }
+  function stRelink(s, btn) {
+    btn.disabled = true;
+    rpc("tedxed_relink_create", { p_token: tok, p_id: s.id, p_hours: 24 })
+      .then(function (c) { stOpen = { id: s.id, mode: "relink", code: c.code }; drawStudents("Created. It works once, for 24 hours. Older QRs for " + s.name + " stopped working."); })
+      .catch(function (e) { stErr(e, btn); });
+  }
+  function stReset(s, btn) {
+    if (!confirm("Sign out all of " + s.name + "'s phones? They will need a re-link QR to get back in.")) return;
+    btn.disabled = true;
+    rpc("tedxed_student_reset_phones", { p_token: tok, p_id: s.id })
+      .then(function (r) { return loadStudents("Signed out " + r.phones + (r.phones === 1 ? " phone." : " phones.")); })
+      .catch(function (e) { stErr(e, btn); });
+  }
+  function relinkQr(s, code) {
+    var url = relinkUrl(code), box = el("div", { style: "text-align:center;margin-top:12px" }), copy;
+    try {
+      var q = qrcode(0, "M"), img = el("img", { class: "qr", alt: "Re-link QR code" });
+      q.addData(url); q.make(); img.src = q.createDataURL(8, 4);
+      box.appendChild(img);
+    } catch (e) { box.appendChild(el("p", { class: "err", text: "The QR image did not load. Copy the link instead." })); }
+    copy = el("button", { class: "btn sec", type: "button", text: "Copy link", on: { click: function () {
+      var b = this; try { navigator.clipboard.writeText(url).then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Copy failed"; }); } catch (e) { b.textContent = "Copy failed"; }
+    } } });
+    box.appendChild(el("div", { class: "meta", text: "Show this only to " + s.name + ". It works once." }));
+    box.appendChild(el("code", { text: url }));
+    box.appendChild(el("div", { class: "btns", style: "justify-content:center" }, copy));
+    return box;
+  }
   function stPanel(s) {
     var box = el("div", { class: "qrbox", style: "text-align:left" }), cancel = el("button", { class: "btn sec", type: "button", text: "Cancel", on: { click: function () { stOpen = null; drawStudents(); } } });
     if (stOpen.mode === "rename") {
       box.appendChild(el("label", { text: "New name" }));
       box.appendChild(el("input", { id: "stName", type: "text", maxlength: "30", value: s.name }));
       box.appendChild(el("div", { class: "btns", style: "margin-top:14px" }, el("button", { class: "btn half", type: "button", text: "Save name", on: { click: function () { stRename(s, this); } } }), cancel));
+     } else if (stOpen.mode === "relink") {
+      box.appendChild(el("p", { class: "meta", style: "margin-top:0", text: "For " + s.name + " when their phone was lost or the browser was cleared. The QR works once, for 24 hours. Scanning it signs the new phone in and signs out every older phone of " + s.name + "." }));
+      if (stOpen.code) box.appendChild(relinkQr(s, stOpen.code));
+      box.appendChild(el("div", { class: "btns", style: "margin-top:14px;flex-wrap:wrap" },
+        el("button", { class: "btn half", type: "button", text: stOpen.code ? "Make a new QR" : "Create re-link QR", on: { click: function () { stRelink(s, this); } } }),
+        el("button", { class: "btn sec", type: "button", text: "Sign out phones", on: { click: function () { stReset(s, this); } } }), cancel));
     } else {
       var sel = el("select", { id: "stInto" }, el("option", { value: "", text: "Choose the student to keep..." }));
       studs.forEach(function (x) {
@@ -592,9 +634,11 @@
           dup[s.name.toLowerCase()] > 1 ? el("span", { class: "pill warn", text: "same name" }) : null,
           s.blocked ? el("span", { class: "pill off", text: "removed" }) : null,
           el("div", { class: "meta", text: "Joined " + fmtDT(s.created_at) + " · last seen " + (s.last_seen ? fmtDT(s.last_seen) : "never") + " · " + s.devices + (s.devices === 1 ? " phone" : " phones") + " · " + s.subs + (s.subs === 1 ? " answer" : " answers") })),
-        el("div", { class: "btns" },
+               el("div", { class: "btns", style: "flex-wrap:wrap;justify-content:flex-end" },
           el("button", { class: "btn sec", type: "button", text: "Rename", on: { click: go("rename") } }),
-          el("button", { class: "btn sec", type: "button", text: "Merge", on: { click: go("merge") } }))));
+          el("button", { class: "btn sec", type: "button", text: "Merge", on: { click: go("merge") } }),
+          el("button", { class: "btn sec", type: "button", text: "Re-link", on: { click: go("relink") } }),
+          el("button", { class: "btn sec", type: "button", text: s.blocked ? "Allow" : "Remove", on: { click: function () { stBlock(s, !s.blocked, this); } } }))));
       if (open) list.appendChild(stPanel(s));
     });
     h.textContent = "";
