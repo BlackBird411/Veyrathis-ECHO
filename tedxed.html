@@ -60,6 +60,12 @@
       body:not(.home) .meta{font-size:17px}
       body:not(.home) input,body:not(.home) .btn{font-size:18px}
     }
+    .coms{display:flex;gap:4px;overflow-x:auto;margin-top:12px;border-bottom:1px solid #2a2a2a}
+    .coms button{flex:0 0 auto;min-height:44px;padding:8px 12px;border:0;border-bottom:3px solid transparent;background:none;color:#9a9a9a;font-weight:700;font-size:15px;cursor:pointer}
+    .coms button.on{color:#fff;border-bottom-color:var(--red)}
+    .cards h3{grid-column:1/-1;margin:8px 0 0;font-size:18px;text-align:left}
+    .cards .more{grid-column:1/-1}
+    button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
     .err{color:#ff7b72;font-size:14px;min-height:20px;margin:10px 0 0}
     .meta{color:#9a9a9a;font-size:14px;margin:14px 0 0}
   </style>
@@ -312,18 +318,60 @@
       el("p", { class: "when", text: t + (a.place ? " · " + a.place : "") }),
       a.detail ? el("p", { class: "pre", text: a.detail }) : null);
   }
+  /* ---------- current missions, by committee ---------- */
+  var pick = "", showPast = false;
+  try { pick = localStorage.getItem("tedxed_cm") || ""; } catch (e) {}
+  function dueAt(m) { return m.due_at ? Date.parse(m.due_at) : Infinity; }
+  function isPast(m) {   // an answer sent back as "Needs work" stays current
+    var s = subOf(m.id);
+    return dueAt(m) < Date.now() + skew && !(s && s.status === "needs_work") && openId !== m.id;
+  }
+  function committees() {
+    var out = []; content.missions.forEach(function (m) { if (m.committee && out.indexOf(m.committee) < 0) out.push(m.committee); });
+    return out.sort();
+  }
+  function fillMissions(box, names, sel) {
+    var list = content.missions.filter(function (m) { return !sel || !m.committee || m.committee === sel; });
+    var now = list.filter(function (m) { return !isPast(m); }).sort(function (a, b) { return (dueAt(a) - dueAt(b)) || 0; });
+    var past = list.filter(isPast).sort(function (a, b) { return dueAt(b) - dueAt(a); });
+    function add(x) { box.appendChild(missionCard(x)); }
+    function head(t) { box.appendChild(el("h3", { text: t })); }
+    if (!sel && names.length) [""].concat(names).forEach(function (n) {
+      var g = now.filter(function (m) { return (m.committee || "") === n; });
+      if (g.length) { head(n || "Whole team"); g.forEach(add); }
+    });
+    else now.forEach(add);
+    if (!now.length) box.appendChild(el("p", { class: "meta", style: "text-align:center", text: content.missions.length ? "No current mission" + (sel ? " for " + sel : "") + " right now. Check back soon!" : "No missions yet. Check back soon!" }));
+    if (past.length) {
+      box.appendChild(el("button", { class: "btn sec more", type: "button", text: showPast ? "Hide past missions" : "Show past missions (" + past.length + ")", on: { click: function () { showPast = !showPast; drawHome(); } } }));
+      if (showPast) past.forEach(add);
+    }
+  }
   function drawHome() {
-    var c = content, items = tab === "missions" ? c.missions : c.agenda, box = el("div", { class: "cards" });
+    var c = content, box = el("div", { class: "cards" }), names = committees(), sel = names.indexOf(pick) < 0 ? "" : pick, row = null;
+    var oldRow = document.querySelector(".coms"), x0 = oldRow ? oldRow.scrollLeft : 0;
     function tb(t, label, n) { return el("button", { type: "button", class: tab === t ? "on" : "", text: label + " (" + n + ")", on: { click: function () { tab = t; drawHome(); } } }); }
-    items.forEach(function (x) { box.appendChild(tab === "missions" ? missionCard(x) : agendaCard(x)); });
-    if (!items.length) box.appendChild(el("p", { class: "meta", style: "text-align:center", text: tab === "missions" ? "No missions yet. Check back soon!" : "The agenda is not ready yet." }));
+    if (tab === "missions") {
+      fillMissions(box, names, sel);
+      if (names.length) {
+        row = el("div", { class: "coms" });
+        [""].concat(names).forEach(function (n) {
+          row.appendChild(el("button", { type: "button", class: sel === n ? "on" : "", "aria-pressed": String(sel === n), text: n || "All", on: { click: function () {
+            pick = n; showPast = false; try { localStorage.setItem("tedxed_cm", n); } catch (e) {} drawHome(); } } }));
+        });
+      }
+    } else {
+      c.agenda.forEach(function (a) { box.appendChild(agendaCard(a)); });
+      if (!c.agenda.length) box.appendChild(el("p", { class: "meta", style: "text-align:center", text: "The agenda is not ready yet." }));
+    }
     show(el("div", null,
       el("div", { class: "card" }, el("h1", { text: (who.back ? "Welcome back, " : "You're in, ") + who.name + "!" }),
         offline ? el("p", { class: "err", text: "No connection. Showing the last saved version." }) : null,
-        el("div", { class: "tabs" }, tb("missions", "Missions", c.missions.length), tb("agenda", "Agenda", c.agenda.length))),
-      box,
+        el("div", { class: "tabs" }, tb("missions", "Missions", c.missions.filter(function (m) { return !isPast(m); }).length), tb("agenda", "Agenda", c.agenda.length))),
+      row, box,
       el("button", { class: "btn sec", type: "button", text: "Not " + who.name + "?", on: { click: notMe } })));
     document.body.className = "home";
+    if (row) row.scrollLeft = x0;
   }
   function drawWelcome(name, back) {
     who = { name: name, back: back };
