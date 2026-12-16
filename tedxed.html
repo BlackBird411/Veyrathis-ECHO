@@ -300,7 +300,7 @@
   }
   function missionCard(m) {
     var late = m.due_at && Date.now() + skew > Date.parse(m.due_at);
-    return el("div", { class: "card item" }, el("h2", { text: m.title }),
+    return el("div", { class: "card item" }, m.committee ? el("div", null, el("span", { class: "chip", text: m.committee })) : null, el("h2", { text: m.title }),
       m.due_at ? el("p", { class: "when" + (late ? " late" : ""), text: late ? "Deadline passed" : "Due " + cairo(m.due_at, { dateStyle: "medium", timeStyle: "short" }) }) : null,
       m.body ? el("p", { class: "pre", text: m.body }) : null,
       subBox(m, late));
