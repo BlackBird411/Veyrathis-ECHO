@@ -210,17 +210,19 @@
     app.appendChild(el("div", { class: "card" },
       el("div", { class: "row" },
         el("div", null, el("h1", { text: "Hi, " + me.name }),
-          el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") }),
+          el("span", { class: "chip red", text: me.kind === "board" ? "Board" : (me.role || "Staff") + (me.tier !== "all" && me.committee ? " · " + me.committee : "") }),
           me.can_logs ? el("span", { class: "chip", text: "Can view logs" }) : null),
         el("button", { class: "btn sec", type: "button", text: "Log out", on: { click: logout } }))));
+    meInfo = me;
+    var all = me.tier === "all", lead = all || me.tier === "lead";   // all = Board/Elham/Felo/Yassin, lead = head/vice head/curator, otherwise usher
     app.appendChild(el("div", { class: "grid" },
-      el("div", { id: "win" }), el("div", { id: "codes" }), el("div", { id: "missions" }), el("div", { id: "agenda" }), el("div", { id: "students" }), el("div", { id: "subs" }), me.can_logs ? el("div", { id: "logs" }) : null));
-    loadWindow();
-    loadCodes();
+      all ? el("div", { id: "win" }) : null, all ? el("div", { id: "codes" }) : null, el("div", { id: "missions" }), all ? el("div", { id: "agenda" }) : null,
+      lead ? el("div", { id: "students" }) : null, el("div", { id: "subs" }), me.can_logs ? el("div", { id: "logs" }) : null));
+    if (all) { loadWindow(); loadCodes(); loadAgenda(); }
+    loadCommittees();
     loadMissions();
-    loadAgenda();
     loadSubs();
-    loadStudents();
+    if (lead) loadStudents();
     if (me.can_logs) loadLogs();
   }
 
@@ -337,7 +339,8 @@
   }
 
   /* ---------- missions ---------- */
-  var missions = [], editing = null;
+  var missions = [], editing = null, meInfo = {}, committees = [];
+  function loadCommittees() { rpc("tedxed_committee_list", { p_token: tok }).then(function (l) { committees = l || []; if (editing) drawMissions(); }).catch(function () {}); }
   function mErr(e, btn) {
     if (btn) btn.disabled = false;
     if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
@@ -355,7 +358,7 @@
   function saveMission(btn) {
     btn.disabled = true;
     rpc("tedxed_mission_save", { p_token: tok, p_id: editing === "new" ? null : editing, p_title: $("mTitle").value, p_body: $("mBody").value,
-      p_release_at: fromInput($("mRel").value), p_due_at: fromInput($("mDue").value), p_published: $("mPub").checked })
+      p_release_at: fromInput($("mRel").value), p_due_at: fromInput($("mDue").value), p_published: $("mPub").checked, p_committee: $("mCom").value || null })
       .then(function () { editing = null; return loadMissions("Saved."); }).catch(function (e) { mErr(e, btn); });
   }
   function deleteMission(m, del, btn) {
@@ -371,7 +374,12 @@
     var rel = el("input", { id: "mRel", type: "datetime-local" }), due = el("input", { id: "mDue", type: "datetime-local" }),
       body = el("textarea", { id: "mBody", maxlength: "4000", placeholder: "What should the students do?" });
     rel.value = toInput(cur.release_at); due.value = toInput(cur.due_at); body.value = cur.body || "";
+    var com = el("select", { id: "mCom" });
+    if (meInfo.tier === "all") com.appendChild(el("option", { value: "", text: "Whole team (all committees)" }));
+    committees.forEach(function (c) { com.appendChild(el("option", { value: c.id, text: c.name })); });
+    com.value = cur.committee_id || (meInfo.tier === "all" ? "" : (meInfo.committee_id || ""));
     return el("div", { class: "qrbox", style: "text-align:left" },
+      el("label", { text: "Committee" }), com,
       el("label", { text: "Title" }), el("input", { id: "mTitle", type: "text", maxlength: "80", value: cur.title || "", placeholder: "e.g. Draw your big idea" }),
       el("label", { text: "Instructions" }), body,
       el("div", { class: "two" },
@@ -387,18 +395,18 @@
     missions.forEach(function (m) {
       var st = mState(m);
       list.appendChild(el("div", { class: "crow" },
-        el("div", null, el("b", { text: m.title }), " ", el("span", { class: "pill " + st[1], text: st[0] }),
+        el("div", null, el("b", { text: m.title }), " ", el("span", { class: "pill " + st[1], text: st[0] }), " ", el("span", { class: "chip", text: m.committee || "Whole team" }),
           el("div", { class: "meta", text: m.due_at ? "Due " + fmtDT(m.due_at) : "No deadline" })),
         el("div", { class: "btns" },
-          m.deleted ? null : el("button", { class: "btn sec", type: "button", text: "Edit", on: { click: function () { editing = m.id; drawMissions(); } } }),
-          m.deleted ? null : el("button", { class: "btn sec", type: "button", text: "Delete", on: { click: function () { deleteMission(m, true, this); } } }),
-          m.deleted ? el("button", { class: "btn sec", type: "button", text: "Undo", on: { click: function () { deleteMission(m, false, this); } } }) : null)));
+          m.deleted || !m.can_edit ? null : el("button", { class: "btn sec", type: "button", text: "Edit", on: { click: function () { editing = m.id; drawMissions(); } } }),
+          m.deleted || !m.can_edit ? null : el("button", { class: "btn sec", type: "button", text: "Delete", on: { click: function () { deleteMission(m, true, this); } } }),
+          m.deleted && m.can_edit ? el("button", { class: "btn sec", type: "button", text: "Undo", on: { click: function () { deleteMission(m, false, this); } } }) : null)));
     });
     h.textContent = "";
     h.appendChild(el("div", { class: "sec" },
       el("div", { class: "row" }, el("h2", { text: "Missions" }),
-        editing ? null : el("button", { class: "btn sec", type: "button", text: "New mission", on: { click: function () { editing = "new"; drawMissions(); } } })),
-      el("p", { class: "meta", text: "Drafts are hidden from students. Published missions appear when they unlock." }),
+        editing || meInfo.tier === "usher" ? null : el("button", { class: "btn sec", type: "button", text: "New mission", on: { click: function () { editing = "new"; drawMissions(); } } })),
+      el("p", { class: "meta", text: meInfo.tier === "usher" ? "Your committee's missions. You can view them, not change them." : "Drafts are hidden from students. Published missions appear when they unlock." }),
       el("p", { id: "mMsg", class: msg ? "meta" : "err", text: msg || "" }),
       editing ? missionForm() : null,
       list));
@@ -568,22 +576,22 @@
     shown.forEach(function (x) {
       var st = SSTAT[x.status] || SSTAT.new, open = sOpen === x.id;
       list.appendChild(el("div", { class: "crow" + (open && wide ? " on" : "") },
-        el("div", null, el("b", { text: x.student }), x.group ? " (" + x.group + ") " : " ", el("span", { class: "pill " + st[1], text: st[0] }),
+        el("div", null, el("b", { text: x.student }), x.group ? " (" + x.group + ") " : " ", x.restricted ? null : el("span", { class: "pill " + st[1], text: st[0] }),
           el("div", { class: "meta", text: x.mission + " · " + fmtDT(x.updated_at) + (x.has_image ? " · picture" : "") }),
-          open ? null : el("div", { class: "meta", text: (x.body || x.link || (x.has_image ? "(picture only)" : "")).slice(0, 120) })),
+          open || x.restricted ? null : el("div", { class: "meta", text: (x.body || x.link || (x.has_image ? "(picture only)" : "")).slice(0, 120) })),
         el("div", { class: "btns" },
-          el("button", { class: "btn sec", type: "button", text: open ? "Close" : "Open", on: { click: function () { sOpen = open ? null : x.id; sEdit = false; sHist = null; drawSubs(); } } }))));
+          x.restricted ? null : el("button", { class: "btn sec", type: "button", text: open ? "Close" : "Open", on: { click: function () { sOpen = open ? null : x.id; sEdit = false; sHist = null; drawSubs(); } } }))));
       if (open) { if (wide) det = subDetail(x); else list.appendChild(subDetail(x)); }
     });
     h.textContent = "";
     h.appendChild(el("div", { class: "sec" },
       el("div", { class: "row" }, el("h2", { text: "Submissions" + (fresh ? " (" + fresh + " new)" : "") }),
         el("div", { class: "btns" },
-          el("button", { class: "btn sec", type: "button", text: "Export CSV", on: { click: function () { exportCsv(shown); } } }),
+          meInfo.tier === "usher" ? null : el("button", { class: "btn sec", type: "button", text: "Export CSV", on: { click: function () { exportCsv(shown); } } }),
           el("button", { class: "btn sec", type: "button", text: "Refresh", on: { click: function () { loadSubs("Refreshed."); } } }))),
-      el("p", { class: "meta", text: "Students' answers. Every review and edit is logged under your name, and old versions are kept." }),
+      el("p", { class: "meta", text: meInfo.tier === "usher" ? "Who has sent an answer for your committee. Heads and curators see the answers." : "Students' answers. Every review and edit is logged under your name, and old versions are kept." }),
       el("p", { id: "sMsg", class: msg ? "meta" : "err", text: msg || "" }),
-      el("div", { class: "two" }, mSel, sSel),
+      meInfo.tier === "usher" ? el("div", null, mSel) : el("div", { class: "two" }, mSel, sSel),
       shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
   }
   /* ---------- students: rename, and merge duplicates ---------- */
