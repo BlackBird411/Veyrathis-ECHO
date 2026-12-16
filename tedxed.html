@@ -350,6 +350,33 @@
   }
 
     function savedToken() { try { return localStorage.getItem(KEY) || memTok; } catch (e) { return memTok; } }
+  /* ---------- re-link QR: a new phone for an existing student ---------- */
+  function relinkCode() { var m = /^#r=([0-9a-f]+)$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; }
+  function drawRelink(code) {
+    var err = el("p", { class: "err" }), go = el("button", { class: "btn", type: "button", text: "Sign this phone in" }), SK = "tedxed_r_" + code;
+    function fresh() {   // one new token per QR, kept for this tab, so a retry is the same phone
+      var t = null; try { t = sessionStorage.getItem(SK); } catch (e) {}
+      if (!t) {
+        t = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+        try { sessionStorage.setItem(SK, t); } catch (e) {}
+      }
+      return t;
+    }
+    go.addEventListener("click", function () {
+      var t = fresh(); go.disabled = true; err.textContent = "";
+      rpc("tedxed_relink", { p_code: code, p_token: t }).then(function (r) {
+        if (r.error) { go.disabled = false; err.textContent = r.error; return; }
+        memTok = t;
+        try { localStorage.setItem(KEY, t); localStorage.removeItem("tedxed_c"); } catch (e) {}
+        stopPoll(); content = null; drafts = {}; rids = {}; openId = null; sending = null; subErr = {}; imgCache = {}; imgBusy = {}; prepId = null;
+        history.replaceState(null, "", location.pathname);
+        drawWelcome(r.name);
+      }).catch(function (e) { go.disabled = false; err.textContent = e.message; });
+    });
+    show(el("div", { class: "card" }, el("h1", { text: "Welcome back" }),
+      el("p", { class: "meta", text: "Your host gave you a re-link QR. Tap the button to use this phone as yourself. Any older phone of yours will be signed out." }),
+      go, err));
+  }
   function drawRemoved() {
     show(el("div", { class: "card" }, el("h1", { text: "This phone was removed" }),
       el("p", { class: "meta", text: "Ask your host to let you back in." }),
@@ -359,6 +386,7 @@
   function start() {
     rpc("tedxed_site_status").then(function (s) {
       if (s.state !== "open") { drawClosed(s); return; }
+      var rcode = relinkCode(); if (rcode) { drawRelink(rcode); return; }
       var code = joinCode(), t = savedToken();
       function newPhone() { if (code) drawJoin(code); else drawScan(); }
       if (!t) { newPhone(); return; }
@@ -370,7 +398,7 @@
       });
     }).catch(function (e) {
       var c = savedToken() && cacheLoad();
-      if (c && c.name && !joinCode()) drawWelcome(c.name, true);   // no Wi-Fi: show the last saved missions
+    if (c && c.name && !joinCode() && !relinkCode()) drawWelcome(c.name, true);   // no Wi-Fi: show the last saved missions
       else drawMsg(e.message);
     });
   }
