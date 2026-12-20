@@ -90,6 +90,11 @@
     .qrsplit{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
     .qrsplit>.qrbox{order:-1;margin-top:0}
     @media (min-width:900px){.qrsplit.has{grid-template-columns:minmax(0,1fr) 330px}.qrsplit>.qrbox{order:0}}
+    .coms{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;text-align:left}
+    .coms button{flex:0 0 auto;min-height:40px;padding:8px 14px;border-radius:99px;border:1px solid #333;background:#161616;color:#bdbdbd;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap}
+    .coms button.on{background:#fff;border-color:#fff;color:var(--ink)}
+    .coms .n{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;border-radius:99px;background:var(--red);color:#fff;font-size:12px;text-align:center}
+    .coms button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
   </style>
 </head>
 <body>
@@ -371,8 +376,35 @@
   }
 
   /* ---------- missions ---------- */
-  var missions = [], editing = null, meInfo = {}, committees = [];
-  function loadCommittees() { rpc("tedxed_committee_list", { p_token: tok }).then(function (l) { committees = l || []; if (editing) drawMissions(); }).catch(function () {}); }
+   var missions = [], editing = null, meInfo = {}, committees = [];
+  /* committee tabs: one row shared by the Submissions and Missions tabs (Board, Elham, Felo, Yassin only) */
+  var cSel = "";   // "" = All, "none" = Whole team, otherwise a committee id
+  try { cSel = sessionStorage.getItem("tedxed_com") || ""; } catch (e) {}
+  function inCom(key) { return meInfo.tier !== "all" || !cSel || key === cSel; }
+  function comOf(mid) {   // the committee of a mission: its id, "none" for the whole team, or null while missions are still loading
+    var r = null; missions.forEach(function (m) { if (m.id === mid) r = m.committee_id || "none"; }); return r;
+  }
+  function drawComNav() {
+    var h = $("comnav"), row = el("div", { class: "coms", role: "tablist" }), items = [["", "All"], ["none", "Whole team"]];
+    if (!h) return;
+    committees.forEach(function (c) { items.push([c.id, c.name]); });
+    items.forEach(function (it) {
+      var on = cSel === it[0],
+        n = missions.filter(function (m) { return !m.deleted && (!it[0] || (m.committee_id || "none") === it[0]); }).length,
+        fresh = subs.filter(function (x) { return x.status === "new" && (!it[0] || comOf(x.mission_id) === it[0]); }).length;
+      row.appendChild(el("button", { type: "button", role: "tab", class: on ? "on" : "", "aria-selected": String(on), on: { click: function () { pickCom(it[0]); } } },
+        it[1] + " (" + n + ")", fresh ? el("span", { class: "n", text: fresh }) : null));
+    });
+    h.textContent = "";
+    h.appendChild(row);
+  }
+  function pickCom(key) {
+    cSel = key; editing = null; sFilter.m = ""; sOpen = null; sEdit = false; sHist = null;
+    try { sessionStorage.setItem("tedxed_com", key); } catch (e) {}
+    drawComNav(); drawMissions(); drawSubs();
+  }
+  function redrawSubs() { subs.forEach(function (x) { if (x.id === sOpen) keepFb(x); }); drawSubs(); }   // keeps feedback the reviewer is typing
+  function loadCommittees() { rpc("tedxed_committee_list", { p_token: tok }).then(function (l) { committees = l || []; drawComNav(); if (editing) drawMissions(); }).catch(function () {}); }
   function mErr(e, btn) {
     if (btn) btn.disabled = false;
     if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
