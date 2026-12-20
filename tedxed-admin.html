@@ -224,6 +224,7 @@
       var on = b.getAttribute("data-tab") === id;
       b.className = on ? "on" : ""; b.setAttribute("aria-selected", on);
     });
+    var cn = $("comnav"); if (cn) cn.hidden = id !== "subs" && id !== "tasks";   // the committee row only belongs on Submissions and Missions
     var top = $("navtop"); if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView();
   }
 
@@ -246,7 +247,8 @@
     if (me.can_logs) tabs.push(["logs", "Logs", ["logs"], "one"]);
     var nav = el("div", { class: "nav", role: "tablist" });
     app.appendChild(el("div", { id: "navtop" }));
-    app.appendChild(nav);
+       app.appendChild(nav);
+    if (all) app.appendChild(el("div", { id: "comnav" }));
     tabs.forEach(function (t) {
       nav.appendChild(el("button", { type: "button", role: "tab", "data-tab": t[0], on: { click: function () { showTab(t[0]); } } },
         t[1], t[0] === "subs" ? el("span", { class: "n", id: "newN", hidden: "hidden" }) : null));
@@ -256,7 +258,7 @@
     });
     var saved = null; try { saved = sessionStorage.getItem("tedxed_tab"); } catch (e) {}
     showTab(tabs.some(function (t) { return t[0] === saved; }) ? saved : tabs[0][0]);
-    if (all) { loadWindow(); loadCodes(); loadAgenda(); }
+    if (all) { loadWindow(); loadCodes(); loadAgenda(); drawComNav(); }
     loadCommittees();
     loadMissions();
     loadSubs();
@@ -548,7 +550,7 @@
     var m = $("sMsg"); if (m) { m.textContent = e.message; m.className = "err"; }
   }
   function loadSubs(msg) {
-    return rpc("tedxed_sub_list", { p_token: tok }).then(function (l) { subs = l || []; drawSubs(msg); }).catch(function (e) { sErr(e); });
+    return rpc("tedxed_sub_list", { p_token: tok }).then(function (l) { subs = l || []; drawComNav(); drawSubs(msg); }).catch(function (e) { sErr(e); });
   }
   function keepFb(x) { var f = $("sFb"); if (f) x.feedback = f.value; }
   function reviewSub(x, status, btn) {
@@ -631,14 +633,16 @@
   }
   function drawSubs(msg) {
     var h = $("subs"), list = el("div", null), det = null, wide = meInfo.tier !== "usher" && window.matchMedia("(min-width:900px)").matches, seen = {},
-      shown = subs.filter(function (x) { return (!sFilter.m || x.mission_id === sFilter.m) && (!sFilter.s || x.status === sFilter.s); }),
-      fresh = subs.filter(function (x) { return x.status === "new"; }).length,
+      mine = subs.filter(function (x) { return inCom(comOf(x.mission_id)); }),   // only the chosen committee's submissions
+      shown = mine.filter(function (x) { return (!sFilter.m || x.mission_id === sFilter.m) && (!sFilter.s || x.status === sFilter.s); }),
+      fresh = mine.filter(function (x) { return x.status === "new"; }).length,
       mSel = el("select", { on: { change: function () { sFilter.m = this.value; sOpen = null; drawSubs(); } } }, el("option", { value: "", text: "All missions" })),
       sSel = el("select", { on: { change: function () { sFilter.s = this.value; sOpen = null; drawSubs(); } } }, el("option", { value: "", text: "Any status" }));
-    subs.forEach(function (x) { if (!seen[x.mission_id]) { seen[x.mission_id] = 1; mSel.appendChild(el("option", { value: x.mission_id, text: x.mission })); } });
+    mine.forEach(function (x) { if (!seen[x.mission_id]) { seen[x.mission_id] = 1; mSel.appendChild(el("option", { value: x.mission_id, text: x.mission })); } });
     ["new", "seen", "needs_work", "approved"].forEach(function (s) { sSel.appendChild(el("option", { value: s, text: SSTAT[s][0] })); });
     mSel.value = sFilter.m; sSel.value = sFilter.s;
-    var nb = $("newN"); if (nb) { nb.textContent = fresh; nb.hidden = !fresh; }
+    var nb = $("newN"), total = subs.filter(function (x) { return x.status === "new"; }).length;
+    if (nb) { nb.textContent = total; nb.hidden = !total; }   // the tab badge always counts every committee
     shown.forEach(function (x) {
       var st = SSTAT[x.status] || SSTAT.new, open = sOpen === x.id;
       list.appendChild(el("div", { class: "crow" + (open && wide ? " on" : "") },
@@ -658,7 +662,7 @@
       el("p", { class: "meta", text: meInfo.tier === "usher" ? "Who has sent an answer for your committee. Heads and curators see the answers." : "Students' answers. Every review and edit is logged under your name, and old versions are kept." }),
       el("p", { id: "sMsg", class: msg ? "meta" : "err", text: msg || "" }),
       meInfo.tier === "usher" ? el("div", null, mSel) : el("div", { class: "two" }, mSel, sSel),
-      shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: subs.length ? "Nothing matches these filters." : "No submissions yet." })));
+      shown.length ? (wide ? el("div", { class: "split" }, list, det ? el("div", { class: "det" }, det) : el("p", { class: "meta", text: "Open a submission to review it here." })) : list) : el("p", { class: "meta", text: mine.length ? "Nothing matches these filters." : (subs.length ? "No submissions in this committee yet." : "No submissions yet.") })));
   }
   /* ---------- students: rename, and merge duplicates ---------- */
   var studs = [], stOpen = null;
