@@ -129,7 +129,9 @@
 
    /* ---------- join by QR ---------- */
   var KEY = "tedxed_d", memTok = null;
-  function joinCode() { var m = /^#j=([0-9a-f]+)$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; }
+  function joinCode() { var m = /^#j=([0-9a-f]+)(?:&c=.*)?$/i.exec(location.hash); return m ? m[1].toLowerCase() : null; }
+  // a committee's QR is the normal join link plus &c=<committee name>: the page opens on that committee's tab
+  function joinCom() { var m = /^#j=[0-9a-f]+&c=(.+)$/i.exec(location.hash); try { return m ? decodeURIComponent(m[1]) : ""; } catch (e) { return ""; } }
   // one random token per phone, saved before we send it, so a retry is the same student
   function deviceToken() {
     var t = memTok;
@@ -448,7 +450,8 @@
     rpc("tedxed_site_status").then(function (s) {
       if (s.state !== "open") { drawClosed(s); return; }
       var rcode = relinkCode(); if (rcode) { drawRelink(rcode); return; }
-      var code = joinCode(), t = savedToken();
+      var code = joinCode(), t = savedToken(), cm = joinCom();
+      if (cm) { pick = cm; showPast = false; try { localStorage.setItem("tedxed_cm", cm); } catch (e) {} }   // committee QR: open on that tab
       function newPhone() { if (code) drawJoin(code); else drawScan(); }
       if (!t) { newPhone(); return; }
       return rpc("tedxed_me", { p_token: t }).then(function (m) {
