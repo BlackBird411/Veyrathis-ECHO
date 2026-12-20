@@ -364,21 +364,24 @@
   function drawCodes(msg) {
     var h = $("codes"), list = el("div", null), cur = null, go;
     codes.forEach(function (c) {
-      var live = c.status === "active";
+           var live = c.status === "active", cc = codeCom(c);
       if (shown && c.code === shown && live) cur = c;
       list.appendChild(el("div", { class: "crow" },
-        el("div", null, el("b", { text: c.label || "Untitled" }), " ", el("span", { class: "pill " + (live ? "on" : "off"), text: c.status }),
+        el("div", null, el("b", { text: cc.label || (cc.name ? "Join code" : "Untitled") }), " ", cc.name ? el("span", { class: "chip red", text: cc.name }) : null, cc.name ? " " : null, el("span", { class: "pill " + (live ? "on" : "off"), text: c.status }),
           el("div", { class: "meta", text: c.uses + "/" + c.max_uses + " joined · until " + fmtDT(c.expires_at) })),
         live ? el("div", { class: "btns" },
           el("button", { class: "btn sec", type: "button", text: "Show QR", on: { click: function () { shown = c.code; drawCodes(); } } }),
           el("button", { class: "btn sec", type: "button", text: "Revoke", on: { click: function () { revokeCode(c, this); } } })) : null));
     });
-    if (!cur) shown = null;
+     if (!cur) shown = null;
+    var comSel = el("select", { id: "cCom" }, el("option", { value: "", text: "No committee (opens on All)" }));
+    committees.forEach(function (m) { comSel.appendChild(el("option", { value: m.name, text: m.name })); });
     go = el("button", { class: "btn", type: "button", text: "Create QR code", on: { click: function () { createCode(this); } } });
     h.textContent = "";
     h.appendChild(el("div", { class: "sec" },
       el("h2", { text: "Join QR codes" }),
       el("p", { class: "meta", text: "Students scan a code once and their phone is remembered. A code stops working when it expires, fills up, or is revoked." }),
+        el("label", { text: "Committee" }), comSel,
       el("label", { text: "Label" }), el("input", { id: "cLabel", type: "text", maxlength: "60", placeholder: "e.g. Day 1 hall" }),
       el("div", { class: "two" },
         el("div", null, el("label", { text: "Valid for" }),
@@ -418,7 +421,7 @@
     drawComNav(); drawMissions(); drawSubs();
   }
   function redrawSubs() { subs.forEach(function (x) { if (x.id === sOpen) keepFb(x); }); drawSubs(); }   // keeps feedback the reviewer is typing
-  function loadCommittees() { rpc("tedxed_committee_list", { p_token: tok }).then(function (l) { committees = l || []; drawComNav(); if (editing) drawMissions(); }).catch(function () {}); }
+  function loadCommittees() { rpc("tedxed_committee_list", { p_token: tok }).then(function (l) { committees = l || []; drawComNav(); if ($("codes")) drawCodes(); if (editing) drawMissions(); }).catch(function () {}); }
   function mErr(e, btn) {
     if (btn) btn.disabled = false;
     if (/session/i.test(e.message) && /expired/i.test(e.message)) { tok = null; saveTok(null); drawLogin("Session ended. Sign in again."); return; }
