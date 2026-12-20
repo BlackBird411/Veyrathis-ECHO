@@ -60,7 +60,8 @@
       body:not(.home) .meta{font-size:17px}
       body:not(.home) input,body:not(.home) .btn{font-size:18px}
     }
-    .coms{display:flex;gap:4px;overflow-x:auto;margin-top:12px;border-bottom:1px solid #2a2a2a}
+    .coms{display:flex;gap:4px;overflow-x:auto;margin-top:12px;border-bottom:1px solid #2a2a2a;position:sticky;top:0;z-index:5;background:var(--ink)}
+    .coms .n{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;border-radius:99px;background:var(--red);color:#fff;font-size:12px;text-align:center}
     .coms button{flex:0 0 auto;min-height:44px;padding:8px 12px;border:0;border-bottom:3px solid transparent;background:none;color:#9a9a9a;font-weight:700;font-size:15px;cursor:pointer}
     .coms button.on{color:#fff;border-bottom-color:var(--red)}
     .cards h3{grid-column:1/-1;margin:8px 0 0;font-size:18px;text-align:left}
@@ -330,6 +331,16 @@
     var out = []; content.missions.forEach(function (m) { if (m.committee && out.indexOf(m.committee) < 0) out.push(m.committee); });
     return out.sort();
   }
+  function comCount(n) {   // [current missions, missions still waiting for an answer] for one committee tab ("" = All)
+    var now = Date.now() + skew, cur = 0, todo = 0;
+    content.missions.forEach(function (m) {
+      if ((n && m.committee && m.committee !== n) || isPast(m)) return;
+      var s = subOf(m.id);
+      cur++;
+      if (dueAt(m) >= now && (!s || s.status === "needs_work")) todo++;
+    });
+    return [cur, todo];
+  }
   function fillMissions(box, names, sel) {
     var list = content.missions.filter(function (m) { return !sel || !m.committee || m.committee === sel; });
     var now = list.filter(function (m) { return !isPast(m); }).sort(function (a, b) { return (dueAt(a) - dueAt(b)) || 0; });
@@ -355,9 +366,11 @@
       fillMissions(box, names, sel);
       if (names.length) {
         row = el("div", { class: "coms" });
-        [""].concat(names).forEach(function (n) {
-          row.appendChild(el("button", { type: "button", class: sel === n ? "on" : "", "aria-pressed": String(sel === n), text: n || "All", on: { click: function () {
-            pick = n; showPast = false; try { localStorage.setItem("tedxed_cm", n); } catch (e) {} drawHome(); } } }));
+               [""].concat(names).forEach(function (n) {
+          var cc = comCount(n);
+          row.appendChild(el("button", { type: "button", class: sel === n ? "on" : "", "aria-pressed": String(sel === n), on: { click: function () {
+            pick = n; showPast = false; try { localStorage.setItem("tedxed_cm", n); } catch (e) {} drawHome(); } } },
+            (n || "All") + " (" + cc[0] + ")", cc[1] ? el("span", { class: "n", text: cc[1] }) : null));
         });
       }
     } else {
