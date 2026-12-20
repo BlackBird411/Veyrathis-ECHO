@@ -411,7 +411,7 @@
     var m = $("mMsg"); if (m) { m.textContent = e.message; m.className = "err"; }
   }
   function loadMissions(msg) {
-    return rpc("tedxed_mission_list", { p_token: tok }).then(function (l) { missions = l || []; drawMissions(msg); }).catch(function (e) { mErr(e); });
+    return rpc("tedxed_mission_list", { p_token: tok }).then(function (l) { missions = l || []; drawComNav(); drawMissions(msg); if (cSel && subs.length) redrawSubs(); }).catch(function (e) { mErr(e); });
   }
   function mState(m) {
     if (m.deleted) return ["deleted", "off"];
@@ -441,7 +441,7 @@
     var com = el("select", { id: "mCom" });
     if (meInfo.tier === "all") com.appendChild(el("option", { value: "", text: "Whole team (all committees)" }));
     committees.forEach(function (c) { com.appendChild(el("option", { value: c.id, text: c.name })); });
-    com.value = cur.committee_id || (meInfo.tier === "all" ? "" : (meInfo.committee_id || ""));
+    com.value = cur.committee_id || (meInfo.tier === "all" ? (editing === "new" && cSel !== "none" ? cSel : "") : (meInfo.committee_id || ""));
     return el("div", { class: "qrbox", style: "text-align:left" },
       el("label", { text: "Committee" }), com,
       el("label", { text: "Title" }), el("input", { id: "mTitle", type: "text", maxlength: "80", value: cur.title || "", placeholder: "e.g. Draw your big idea" }),
@@ -456,7 +456,7 @@
   }
   function drawMissions(msg) {
     var h = $("missions"), list = el("div", null);
-    missions.filter(function (m) { return meInfo.tier !== "usher" || (m.published && !m.deleted); }).forEach(function (m) {
+    missions.filter(function (m) { return (meInfo.tier !== "usher" || (m.published && !m.deleted)) && inCom(m.committee_id || "none"); }).forEach(function (m) {
       var st = mState(m);
       list.appendChild(el("div", { class: "crow" },
         el("div", null, el("b", { text: m.title }), " ", el("span", { class: "pill " + st[1], text: st[0] }), " ", el("span", { class: "chip", text: m.committee || "Whole team" }),
@@ -466,6 +466,7 @@
           m.deleted || !m.can_edit ? null : el("button", { class: "btn sec", type: "button", text: "Delete", on: { click: function () { deleteMission(m, true, this); } } }),
           m.deleted && m.can_edit ? el("button", { class: "btn sec", type: "button", text: "Undo", on: { click: function () { deleteMission(m, false, this); } } }) : null)));
     });
+        if (!list.firstChild) list.appendChild(el("p", { class: "meta", text: meInfo.tier === "all" && cSel ? "No missions here yet. Press New mission to add one." : "No missions yet." }));
     h.textContent = "";
     h.appendChild(el("div", { class: "sec" },
       el("div", { class: "row" }, el("h2", { text: "Missions" }),
