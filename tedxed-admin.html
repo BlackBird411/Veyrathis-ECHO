@@ -312,7 +312,19 @@
 
   /* ---------- join codes (QR) ---------- */
   var codes = [], shown = null;
-  function joinUrl(code) { return location.origin + "/tedxed#j=" + code; }
+  function joinUrl(code, com) { return location.origin + "/tedxed#j=" + code + (com ? "&c=" + encodeURIComponent(com) : ""); }   // com: the student page opens on that committee's tab
+  var SEP = " \u00b7 ";   // a committee's code is saved with the label "<committee> · <label>", so no database change is needed
+  function codeCom(c) {   // which committee a join code was made for, and its label without the committee
+    var lab = c.label || "", r = { name: null, label: lab };
+    committees.forEach(function (m) {
+      if (!r.name && (lab === m.name || lab.indexOf(m.name + SEP) === 0)) { r.name = m.name; r.label = lab.slice(m.name.length + SEP.length); }
+    });
+    return r;
+  }
+  function codeLabel() {   // the label to save: the picked committee goes in front of what was typed
+    var com = $("cCom").value, lab = $("cLabel").value.trim();
+    return com ? com + (lab ? SEP + lab : "") : lab;
+  }
   function fmtDT(iso) { return new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); }
   function codeErr(e, btn) {
     if (btn) btn.disabled = false;
@@ -324,7 +336,7 @@
   }
   function createCode(btn) {
     btn.disabled = true;
-    rpc("tedxed_code_create", { p_token: tok, p_label: $("cLabel").value, p_hours: parseInt($("cHours").value, 10), p_max_uses: parseInt($("cMax").value, 10) })
+    rpc("tedxed_code_create", { p_token: tok, p_label: codeLabel(), p_hours: parseInt($("cHours").value, 10), p_max_uses: parseInt($("cMax").value, 10) })
       .then(function (c) { shown = c.code; return loadCodes("Created. Show it on the big screen or print it."); })
       .catch(function (e) { codeErr(e, btn); });
   }
@@ -334,7 +346,7 @@
     rpc("tedxed_code_revoke", { p_token: tok, p_id: c.id }).then(function () { if (shown === c.code) shown = null; return loadCodes("Revoked."); }).catch(function (e) { codeErr(e, btn); });
   }
   function qrPanel(c) {
-    var url = joinUrl(c.code), box = el("div", { class: "qrbox" }), copy;
+    var url = joinUrl(c.code, codeCom(c).name), box = el("div", { class: "qrbox" }), copy;
     try {
       var q = qrcode(0, "M"), img = el("img", { class: "qr", alt: "Join QR code" });
       q.addData(url); q.make();
